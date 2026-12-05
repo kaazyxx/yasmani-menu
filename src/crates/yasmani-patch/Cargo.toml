@@ -1,0 +1,18 @@
+[package]
+name = "yasmani-patch"
+description = "Links a Yasmani mod into your own copy of the game executable, after checking it is the supported build."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+yasmani-layout = { path = "../yasmani-layout" }
+yasmani-rt = { path = "../yasmani-rt" }
+getrandom = "0.2"
+ed25519-dalek = { version = "2.2", default-features = false, features = ["std", "fast"] }
+semver = "1"
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+toml = { version = "0.8", default-features = false, features = ["parse", "display"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }

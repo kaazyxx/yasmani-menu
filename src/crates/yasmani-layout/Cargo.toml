@@ -1,0 +1,9 @@
+[package]
+name = "yasmani-layout"
+description = "The contract between yasmani-patch and the Yasmani runtime: the supported game build, the game addresses Yasmani uses (each with signature bytes), struct offsets, and the link-block ABI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
