@@ -4,7 +4,7 @@ Le mod menu de **Projet Yasmani** pour GTA VI (version Xbox Series) : trainer, t
 véhicules, armes, tenues, passage de cinématiques et de missions.
 
 <p align="center">
-  <img src="src/crates/yasmani/menu/yasmani-logo.png" alt="Logo Projet Yasmani" width="160">
+  <img src="docs/menu-preview.png" alt="Aperçu du menu Yasmani" width="640">
 </p>
 
 `Yasmani.exe` injecte le menu dans le jeu en cours d'exécution, quelle que soit la version de
@@ -54,7 +54,9 @@ YASMANI_DEFAULT_CONFIG=.../yasmani.toml cargo +stable-x86_64-pc-windows-msvc bui
 ```
 
 Apparence du menu : `build.sh` dans `src/crates/yasmani/menu` (Haxe 4 + Python), puis recompiler le
-trainer et `Yasmani.exe`. Le logo est `src/crates/yasmani/menu/yasmani-logo.png`, embarqué tel quel.
+trainer et `Yasmani.exe`. Le « Y » du logo est redessiné en vectoriel dans `Menu.hx` à partir des
+traits du SVG officiel (`branding/yasmani-logo.svg` du dépôt Projet Yasmani) : le lecteur du jeu ne
+décode pas les images bitmap embarquées, un logo en PNG faisait planter le menu.
 
 ## Journal
 

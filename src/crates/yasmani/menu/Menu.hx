@@ -5,8 +5,7 @@
 // Build: ./build.sh (needs Haxe 4); the output is committed as menu.swf. Preview with sample data:
 // ./build.sh -D yasmani_preview_main (or _spawn), then open menu.swf in any SWF player.
 
-import flash.display.Bitmap;
-import flash.display.BitmapData;
+import flash.display.GradientType;
 import flash.display.Loader;
 import flash.display.Shape;
 import flash.display.Sprite;
@@ -17,9 +16,6 @@ import flash.text.TextFormat;
 import flash.text.TextFormatAlign;
 import flash.events.Event;
 import flash.net.URLRequest;
-
-// The Projet Yasmani logo (branding/yasmani-logo.png), embedded as is.
-@:bitmap("yasmani-logo.png") class LogoBitmap extends BitmapData {}
 
 @:font("DejaVuSans.ttf", "\u0020-\u007E\u00A0-\u00FF\u2026\u203A")
 class MenuFont extends Font {}
@@ -66,7 +62,6 @@ class MenuView extends Sprite {
 	static inline var RULE = 0x2A1F45;
 
 	var bg:Shape;
-	var logo:Bitmap;
 	var title:TextField;
 	var tag:TextField;
 	var sub:TextField;
@@ -86,9 +81,6 @@ class MenuView extends Sprite {
 		bold = new MenuFontBold().fontName;
 		bg = new Shape();
 		addChild(bg);
-		logo = new Bitmap(new LogoBitmap(0, 0));
-		logo.smoothing = true;
-		addChild(logo);
 		title = text(bold, 44, TEXT, TextFormatAlign.LEFT);
 		tag = text(regular, 12, ACCENT_2, TextFormatAlign.RIGHT);
 		sub = text(bold, 16, ACCENT, TextFormatAlign.LEFT);
@@ -101,7 +93,6 @@ class MenuView extends Sprite {
 		description = text(regular, 16, TEXT, TextFormatAlign.LEFT);
 		description.wordWrap = true;
 		description.multiline = true;
-		logo.visible = false;
 		scaleX = scaleY = SCALE;
 		x = X * (1 - SCALE);
 		y = Y * (1 - SCALE);
@@ -150,6 +141,75 @@ class MenuView extends Sprite {
 	}
 
 	/**
+	 * The Projet Yasmani logo's brush "Y", drawn from the logo's own SVG paths (branding/yasmani-logo.svg):
+	 * three round-capped strokes (two arms, then the tail), each a filled polygon so the sunset
+	 * gradient fills it. Drawn three times, narrower each time: dark outline, purple rim, colour.
+	 */
+	function brushY(x:Float, y:Float, k:Float) {
+		// Endpoints and half-widths in the logo's 1024-unit space (SVG: stroke widths 190 / 146 / 112).
+		var strokes = [
+			{ax: 318.0, ay: 250.0, cx: 372.0, cy: 360.0, bx: 492.0, by: 575.0},
+			{ax: 742.0, ay: 178.0, cx: 660.0, cy: 330.0, bx: 492.0, by: 575.0},
+			{ax: 492.0, ay: 575.0, cx: 476.0, cy: 640.0, bx: 452.0, by: 760.0}
+		];
+		var passes = [
+			{hw: 95.0, color: OUTLINE, fill: false},
+			{hw: 73.0, color: RIM, fill: false},
+			{hw: 56.0, color: 0, fill: true}
+		];
+		for (pass in passes) {
+			if (pass.fill) {
+				var m = new flash.geom.Matrix();
+				m.createGradientBox(600 * k, 620 * k, Math.PI / 2, x + 180 * k, y + 160 * k);
+				bg.graphics.beginGradientFill(GradientType.LINEAR, [SUN_TOP, SUN_MID, SUN_PINK, SUN_LOW],
+					[1.0, 1.0, 1.0, 1.0], [0, 95, 175, 255], m);
+			} else {
+				bg.graphics.beginFill(pass.color, 1.0);
+			}
+			for (st in strokes) strokeShape(st.ax, st.ay, st.cx, st.cy, st.bx, st.by, pass.hw * k, x, y, k);
+			bg.graphics.endFill();
+		}
+	}
+
+	/** A quadratic stroke as a filled polygon: the curve offset both sides, round caps at both ends. */
+	function strokeShape(ax:Float, ay:Float, cx:Float, cy:Float, bx:Float, by:Float, hw:Float, ox:Float, oy:Float, k:Float) {
+		var N = 16;
+		var left:Array<Float> = [], right:Array<Float> = [];
+		for (i in 0...N + 1) {
+			var t = i / N;
+			var px = (1 - t) * (1 - t) * ax + 2 * (1 - t) * t * cx + t * t * bx;
+			var py = (1 - t) * (1 - t) * ay + 2 * (1 - t) * t * cy + t * t * by;
+			var tx = 2 * (1 - t) * (cx - ax) + 2 * t * (bx - cx);
+			var ty = 2 * (1 - t) * (cy - ay) + 2 * t * (by - cy);
+			var len = Math.sqrt(tx * tx + ty * ty);
+			if (len < 1e-6) len = 1.0;
+			var nx = -ty / len * hw, ny = tx / len * hw;
+			left.push(ox + px * k + nx); left.push(oy + py * k + ny);
+			right.push(ox + px * k - nx); right.push(oy + py * k - ny);
+		}
+		var g = bg.graphics;
+		g.moveTo(left[0], left[1]);
+		for (i in 1...N + 1) g.lineTo(left[2 * i], left[2 * i + 1]);
+		// round cap at b (sweep from the left side round to the right side, through the tangent)
+		var bcx = ox + bx * k, bcy = oy + by * k;
+		var tanB = Math.atan2(by - cy, bx - cx);
+		for (a in 1...8) {
+			var ang = tanB - Math.PI / 2 + a * Math.PI / 8;
+			g.lineTo(bcx + Math.cos(ang) * hw, bcy + Math.sin(ang) * hw);
+		}
+		g.lineTo(right[2 * N], right[2 * N + 1]);
+		for (i in 1...N + 1) g.lineTo(right[2 * (N - i)], right[2 * (N - i) + 1]);
+		// round cap at a
+		var acx = ox + ax * k, acy = oy + ay * k;
+		var tanA = Math.atan2(cy - ay, cx - ax);
+		for (a in 1...8) {
+			var ang2 = tanA + Math.PI / 2 + a * Math.PI / 8;
+			g.lineTo(acx + Math.cos(ang2) * hw, acy + Math.sin(ang2) * hw);
+		}
+		g.lineTo(left[0], left[1]);
+	}
+
+	/**
 	 * Shows the menu.
 	 * - `rows`: one row per line; each line is `kind \t label \t detail`, kind being `a` (action),
 	 *   `s` (submenu), `0` / `1` (toggle off / on).
@@ -164,10 +224,7 @@ class MenuView extends Sprite {
 		// Banner: the menu's name beside the brush "Y" of the logo, on a dark violet gradient.
 		vgradient(X, y, W, BANNER_H, BANNER_TOP, BANNER_BOTTOM);
 		rect(X, y, 4, BANNER_H, ACCENT, 1.0);
-		logo.visible = true;
-		logo.width = logo.height = 72;
-		logo.x = X + 14;
-		logo.y = y + 12;
+		brushY(X + 10, y + 8, 0.092);
 		place(title, X + 78, y + 14, W - 92, 60, NAME);
 		place(tag, X + 78, y + BANNER_H - 26, W - 92, 20, "MOD MENU  ·  PROJET YASMANI");
 		y += BANNER_H;
