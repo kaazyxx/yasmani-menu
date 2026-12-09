@@ -325,8 +325,8 @@ mod tests {
         put32(&mut img, 0x254, 0x280);
         put32(&mut img, 0x258, 0x2A0);
         img[0x260..0x266].copy_from_slice(&[0, 0, 1, 0, 2, 0]);
-        img[0x270..0x279].copy_from_slice(b"YASMANI_LINK");
-        img[0x280..0x28F].copy_from_slice(b"yasmani_input_hook");
+        img[0x270..0x27C].copy_from_slice(b"YASMANI_LINK");
+        img[0x280..0x292].copy_from_slice(b"yasmani_input_hook");
         img[0x2A0..0x2A7].copy_from_slice(b"forward");
         let link = Link::unlinked();
         // SAFETY: the vector holds the whole block at 0x1000.
