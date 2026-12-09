@@ -25,8 +25,8 @@ class MenuFontBold extends Font {}
 
 class MenuView extends Sprite {
 	// Yasmani: a clean GTA-style mod menu. Stage pixels (the stage is 1920x1080).
-	static inline var X = 72.0;
-	static inline var Y = 72.0;
+	static var X = 72.0;
+	static var Y = 72.0;
 	static inline var W = 460.0;
 	static inline var BANNER_H = 96.0;
 	static inline var ACCENT_H = 4.0;
@@ -36,30 +36,32 @@ class MenuView extends Sprite {
 	static inline var PAD = 14.0;
 	static inline var MAX_ROWS = 10;
 	/** The whole menu is drawn at this size, growing from its top-left corner. */
-	public static inline var SCALE = 1.5;
+	public static var SCALE = 1.5;
+	/** Look set by `yasmani_style` (flags: 1 description, 2 footer, 4 counter, 8 logo, 16 banner gradient, 32 centred labels, 64 bold options). */
+	static var FLAGS = 1 | 2 | 4 | 8 | 16;
 
-	static inline var NAME = "YASMANI";
+	static var NAME = "YASMANI";
 	// Brand colours, taken from the Projet Yasmani logo (branding/yasmani-logo.svg).
-	static inline var SUN_TOP = 0x0B76E0;
-	static inline var SUN_MID = 0x7B4FD8;
-	static inline var SUN_PINK = 0xF0287A;
-	static inline var SUN_RED = 0xFF5F5A;
-	static inline var SUN_LOW = 0xFF9A3C;
-	static inline var OUTLINE = 0x1C0430;
-	static inline var RIM = 0x5B2AA3;
-	static inline var ACCENT = 0xF0287A;
-	static inline var ACCENT_DARK = 0xB0136F;
-	static inline var ACCENT_2 = 0xFF9A3C;
-	static inline var BANNER_TOP = 0x140A2A;
-	static inline var BANNER_BOTTOM = 0x07030F;
-	static inline var PANEL = 0x0B0716;
-	static inline var PANEL_ALPHA = 0.86;
-	static inline var ROW_ALT = 0x140B26;
-	static inline var HIGHLIGHT = 0xF2F2F2;
-	static inline var TEXT = 0xF2F2F2;
-	static inline var TEXT_DIM = 0x9A93B0;
-	static inline var TEXT_DARK = 0x0C0C0C;
-	static inline var RULE = 0x2A1F45;
+	static var SUN_TOP = 0x0B76E0;
+	static var SUN_MID = 0x7B4FD8;
+	static var SUN_PINK = 0xF0287A;
+	static var SUN_RED = 0xFF5F5A;
+	static var SUN_LOW = 0xFF9A3C;
+	static var OUTLINE = 0x1C0430;
+	static var RIM = 0x5B2AA3;
+	static var ACCENT = 0xF0287A;
+	static var ACCENT_DARK = 0xB0136F;
+	static var ACCENT_2 = 0xFF9A3C;
+	static var BANNER_TOP = 0x140A2A;
+	static var BANNER_BOTTOM = 0x07030F;
+	static var PANEL = 0x0B0716;
+	static var PANEL_ALPHA = 0.86;
+	static var ROW_ALT = 0x140B26;
+	static var HIGHLIGHT = 0xF2F2F2;
+	static var TEXT = 0xF2F2F2;
+	static var TEXT_DIM = 0x9A93B0;
+	static var TEXT_DARK = 0x0C0C0C;
+	static var RULE = 0x2A1F45;
 
 	var bg:Shape;
 	var title:TextField;
@@ -222,9 +224,9 @@ class MenuView extends Sprite {
 		var y = Y;
 
 		// Banner: the menu's name beside the brush "Y" of the logo, on a dark violet gradient.
-		vgradient(X, y, W, BANNER_H, BANNER_TOP, BANNER_BOTTOM);
+		if (FLAGS & 16 != 0) vgradient(X, y, W, BANNER_H, BANNER_TOP, BANNER_BOTTOM) else rect(X, y, W, BANNER_H, BANNER_TOP, 1.0);
 		rect(X, y, 4, BANNER_H, ACCENT, 1.0);
-		brushY(X + 10, y + 8, 0.092);
+		if (FLAGS & 8 != 0) brushY(X + 10, y + 8, 0.092);
 		place(title, X + 78, y + 14, W - 92, 60, NAME);
 		place(tag, X + 78, y + BANNER_H - 26, W - 92, 20, "MOD MENU  ·  PROJET YASMANI");
 		y += BANNER_H;
@@ -236,7 +238,7 @@ class MenuView extends Sprite {
 		var page = titleText == null || titleText == "" || titleText == "YASMANI" ? "MAIN MENU" : titleText.toUpperCase();
 		var subText = search == null ? page : "SEARCH: " + search.toUpperCase() + "_";
 		place(sub, X + PAD, y + 8, W - 2 * PAD - 90, SUB_H, subText);
-		place(counter, X + W - PAD - 90, y + 8, 90, SUB_H, counterText);
+		place(counter, X + W - PAD - 90, y + 8, 90, SUB_H, FLAGS & 4 != 0 ? counterText : "");
 		y += SUB_H;
 		rect(X, y, W, 1, RULE, 1.0);
 		y += 1;
@@ -287,10 +289,10 @@ class MenuView extends Sprite {
 		rect(X, y, W, 1, RULE, 1.0);
 		y += 1;
 		rect(X, y, W, FOOT_H, PANEL, 0.95);
-		place(footer, X, y + 4, W, FOOT_H, "YASMANI  ·  " + (counterText == null ? "" : counterText));
+		place(footer, X, y + 4, W, FOOT_H, FLAGS & 2 != 0 ? NAME + "  ·  " + (counterText == null ? "" : counterText) : "");
 		y += FOOT_H;
 
-		var hasDescription = descriptionText != null && descriptionText != "";
+		var hasDescription = FLAGS & 1 != 0 && descriptionText != null && descriptionText != "";
 		description.visible = hasDescription;
 		if (hasDescription) {
 			y += 6;
@@ -300,6 +302,54 @@ class MenuView extends Sprite {
 			rect(X, y + 3, W, description.height + 16, PANEL, PANEL_ALPHA);
 		}
 		visible = true;
+		return true;
+	}
+
+	/**
+	 * Menu look, set by the trainer's Settings > Theme (all colours 0xRRGGBB; position in stage
+	 * pixels; scale and panel alpha in hundredths). Takes effect at the next `yasmani_set`.
+	 */
+	@:keep public function yasmani_style(x:Int, y:Int, scale:Int, accent:Int, accent2:Int, bannerTop:Int, bannerBottom:Int,
+			panel:Int, panelAlpha:Int, highlight:Int, textColor:Int, textDim:Int, rowAlt:Int, flags:Int, name:String):Bool {
+		X = x;
+		Y = y;
+		SCALE = scale / 100.0;
+		ACCENT = accent;
+		ACCENT_DARK = accent;
+		ACCENT_2 = accent2;
+		BANNER_TOP = bannerTop;
+		BANNER_BOTTOM = bannerBottom;
+		PANEL = panel;
+		PANEL_ALPHA = panelAlpha / 100.0;
+		HIGHLIGHT = highlight;
+		TEXT = textColor;
+		TEXT_DIM = textDim;
+		ROW_ALT = rowAlt;
+		FLAGS = flags;
+		if (FLAGS & 128 != 0) {
+			SUN_TOP = accent;
+			SUN_MID = accent;
+			SUN_PINK = accent;
+			SUN_RED = accent2;
+			SUN_LOW = accent2;
+		}
+		if (name != null && name != "") NAME = name;
+		scaleX = scaleY = SCALE;
+		this.x = X * (1 - SCALE);
+		this.y = Y * (1 - SCALE);
+		var align = FLAGS & 32 != 0 ? TextFormatAlign.CENTER : TextFormatAlign.LEFT;
+		for (t in labels) {
+			var f = t.defaultTextFormat;
+			f.align = align;
+			f.font = FLAGS & 64 != 0 ? bold : regular;
+			t.defaultTextFormat = f;
+		}
+		var tf = sub.defaultTextFormat;
+		tf.color = ACCENT;
+		sub.defaultTextFormat = tf;
+		var tg = tag.defaultTextFormat;
+		tg.color = ACCENT_2;
+		tag.defaultTextFormat = tg;
 		return true;
 	}
 
@@ -354,6 +404,111 @@ class ImageLayer extends Sprite {
 	}
 }
 
+/**
+ * HUD drawn by the trainer even with the menu closed (Settings > HUD): one item per line,
+ * fields separated by tabs, stage pixels (1920x1080):
+ *   `cross 	 style(1 dot, 2 cross, 3 tactical, 4 circle) 	 colour`
+ *   `bars 	 height`                        (cinema letterbox)
+ *   `clock 	 x 	 y 	 radius 	 hour 	 minute 	 colour`   (analogue face)
+ *   `text 	 x 	 y 	 size 	 colour 	 text`
+ */
+class HudLayer extends Sprite {
+	var g:Shape;
+	var texts:Array<TextField> = [];
+	var font:String;
+
+	public function new(font:String) {
+		super();
+		this.font = font;
+		g = new Shape();
+		addChild(g);
+	}
+
+	@:keep public function yasmani_hud(spec:String):Bool {
+		g.graphics.clear();
+		for (t in texts) t.visible = false;
+		var used = 0;
+		var lines = spec == null || spec == "" ? [] : spec.split("
+");
+		for (line in lines) {
+			var f = line.split("	");
+			switch (f[0]) {
+				case "cross":
+					var c = Std.parseInt(f[2]);
+					var cx = 960.0, cy = 540.0;
+					switch (Std.parseInt(f[1])) {
+						case 1:
+							g.graphics.beginFill(c, 0.9);
+							g.graphics.drawCircle(cx, cy, 3);
+							g.graphics.endFill();
+						case 2:
+							g.graphics.lineStyle(2, c, 0.9);
+							g.graphics.moveTo(cx - 12, cy); g.graphics.lineTo(cx + 12, cy);
+							g.graphics.moveTo(cx, cy - 12); g.graphics.lineTo(cx, cy + 12);
+							g.graphics.lineStyle();
+						case 3:
+							g.graphics.lineStyle(2, c, 0.9);
+							g.graphics.moveTo(cx - 18, cy); g.graphics.lineTo(cx - 6, cy);
+							g.graphics.moveTo(cx + 6, cy); g.graphics.lineTo(cx + 18, cy);
+							g.graphics.moveTo(cx, cy - 18); g.graphics.lineTo(cx, cy - 6);
+							g.graphics.moveTo(cx, cy + 6); g.graphics.lineTo(cx, cy + 18);
+							g.graphics.lineStyle();
+							g.graphics.beginFill(c, 0.9);
+							g.graphics.drawCircle(cx, cy, 1.5);
+							g.graphics.endFill();
+						default:
+							g.graphics.lineStyle(2, c, 0.9);
+							g.graphics.drawCircle(cx, cy, 10);
+							g.graphics.lineStyle();
+					}
+				case "bars":
+					var h = Std.parseFloat(f[1]);
+					g.graphics.beginFill(0x000000, 1.0);
+					g.graphics.drawRect(0, 0, 1920, h);
+					g.graphics.drawRect(0, 1080 - h, 1920, h);
+					g.graphics.endFill();
+				case "clock":
+					var x = Std.parseFloat(f[1]), y = Std.parseFloat(f[2]), r = Std.parseFloat(f[3]);
+					var hh = Std.parseFloat(f[4]), mm = Std.parseFloat(f[5]), c = Std.parseInt(f[6]);
+					g.graphics.beginFill(0x000000, 0.45);
+					g.graphics.drawCircle(x, y, r);
+					g.graphics.endFill();
+					g.graphics.lineStyle(2, c, 0.9);
+					g.graphics.drawCircle(x, y, r);
+					for (k in 0...12) {
+						var a = k * Math.PI / 6;
+						g.graphics.moveTo(x + Math.sin(a) * r * 0.85, y - Math.cos(a) * r * 0.85);
+						g.graphics.lineTo(x + Math.sin(a) * r * 0.95, y - Math.cos(a) * r * 0.95);
+					}
+					var ah = (hh % 12 + mm / 60) * Math.PI / 6, am = mm * Math.PI / 30;
+					g.graphics.lineStyle(3, c, 1.0);
+					g.graphics.moveTo(x, y); g.graphics.lineTo(x + Math.sin(ah) * r * 0.5, y - Math.cos(ah) * r * 0.5);
+					g.graphics.lineStyle(2, c, 1.0);
+					g.graphics.moveTo(x, y); g.graphics.lineTo(x + Math.sin(am) * r * 0.8, y - Math.cos(am) * r * 0.8);
+					g.graphics.lineStyle();
+				case "text":
+					if (used >= texts.length) {
+						var t = new TextField();
+						t.embedFonts = true;
+						t.selectable = false;
+						t.autoSize = TextFieldAutoSize.LEFT;
+						addChild(t);
+						texts.push(t);
+					}
+					var t = texts[used++];
+					t.defaultTextFormat = new TextFormat(font, Std.parseInt(f[3]), Std.parseInt(f[4]));
+					t.x = Std.parseFloat(f[1]);
+					t.y = Std.parseFloat(f[2]);
+					t.text = f.length > 5 ? f[5] : "";
+					t.visible = true;
+				default:
+			}
+		}
+		visible = lines.length > 0;
+		return true;
+	}
+}
+
 /** Entry point: the movie's root is Haxe's boot clip, so the menu is added to it. */
 class Menu {
 	static function main() {
@@ -361,12 +516,16 @@ class Menu {
 		// there, as `root.yasmani_set` / `root.yasmani_hide` (fields MenuBuild adds to it).
 		var m = new MenuView();
 		var images = new ImageLayer();
+		var hud = new HudLayer(new MenuFont().fontName);
 		var root:Dynamic = flash.Lib.current;
 		root.addChild(images);
+		root.addChild(hud);
 		root.addChild(m);
 		root.yasmani_images = images.yasmani_images;
 		root.yasmani_set = m.yasmani_set;
 		root.yasmani_hide = m.yasmani_hide;
+		root.yasmani_style = m.yasmani_style;
+		root.yasmani_hud = hud.yasmani_hud;
 		#if yasmani_preview_images
 		images.yasmani_images("https://example.org/x.png\t100\t100\t256\t256");
 		#end

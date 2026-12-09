@@ -180,3 +180,37 @@ CODES.update({
     'menyoo_tool': ('impossible : outil propre à Menyoo (état de son hook, scanner, fichiers rvas.json / names.json, overlay DX12)', 'Paramètres / Outils', '—', '—', '—'),
 })
 CODES['tow'] = (A2, 'Véhicule', 'Options de véhicules › Remorquer le véhicule visé / Lâcher', AT, SH + ' + désassemblage')
+NF = 'non fait : '
+CODES.update({
+    # ---- batch 5: theme, HUD, camera, visuals, settings
+    'theme': (A2, 'Paramètres › Thèmes', 'Paramètres › Thème du menu (19 thèmes : Classique cyan, Rouge sang, Cyberpunk magenta, Violet profond, Bleu / Cyan électrique, Émeraude, Or, Rose vif, Indigo, Or solaire, Noir furtif, Coucher orange, Synthwave, Vert toxique, Néon perso, Moderne ; couleurs par élément)', 'film du menu recompilé (Menu.hx yasmani_style, Haxe 4.3.7 déjà présent) + yasmani::menu::set_style', OWN),
+    'themepos': (A2, 'Paramètres › Thèmes', 'Paramètres › Thème du menu › Position horizontale / verticale, Taille du menu, Remettre en haut à gauche', 'Menu.hx yasmani_style (x, y, échelle)', OWN),
+    'themesave': (A2, 'Paramètres › Thèmes', 'Paramètres › Thème du menu › Sauvegarder ce thème / Thèmes sauvegardés / Thème d’origine (dans le fichier de réglages Yasmani, pas en .ini)', 'Store', OWN),
+    'themefont': (A2, 'Paramètres › Thèmes', 'Paramètres › Thème du menu › Police grasse pour les options / Titre du menu (DejaVu Sans normal ou gras : seules polices embarquées)', 'Menu.hx yasmani_style', OWN),
+    'themeflags': (A2, 'Paramètres › Thèmes', 'Paramètres › Thème du menu › Barre de description, Pied de menu, Compteur, Logo, Dégradé, Options centrées, Barre aux couleurs du thème', 'Menu.hx yasmani_style (drapeaux)', OWN),
+    'rainbowtitle': (NF + 'cycle arc-en-ciel animé du bandeau (le film du menu ne se redessine qu’à chaque changement de page ; une animation demande une boucle d’images dans Menu.hx) — les 19 thèmes fixes sont proposés', 'Paramètres › Thèmes', '—', '—', '—'),
+    'hudnew': (A2, 'Divers › HUD', 'Options diverses › Options HUD › Réticule (point, croix, tactique, cercle) + couleur, Bandes cinéma, Barre de télémétrie, Horloge à aiguilles (menu fermé)', 'calque HudLayer du film du menu (yasmani_hud) + yasmani::menu::set_hud', OWN),
+    'hud1': (A1, 'Divers › HUD', 'Options diverses › Options HUD (coordonnées, vitesse km/h-mph, horloge, FPS, boussole)', 'help_text', YA),
+    'camroll': (A2, 'Divers › Caméra', 'Options diverses › Caméra › Roulis de la caméra libre', 'Camera::set_rotation (roll)', YA),
+    'dolly': (A2, 'Divers › Caméra', 'Options diverses › Caméra › Travelling (points, lecture, boucle, durée, état)', 'caméra scriptée interpolée image par image', YA),
+    'fp': (D, 'Divers › Caméra', 'Options diverses › Caméra › Mode première personne (la vraie vue du jeu)', '_SET_VIEW_MODE_FIRST_PERSON 0xF800DCFF50A3EC2B', 'x225franc Z-ROX (GPL-3.0)'),
+    'fpprofile': ('impossible : les réglages de la vue 1re personne (hauteur des yeux, décalage, FOV par situation, véhicule seulement, corps caché) demandent un hook de l’appel de mise à jour caméra (0x04224457 → 0x00AA00F0, Kerosene / gta6-fov-wheel) ou du store du FOV (0x053AFAC5) ; le patcher de Yasmani n’installe pas ces sites et aucune native ne les règle', 'Divers › Caméra', '—', '0x04224457 / 0x053AFAC5', 'Kerosene / gta6-fov-wheel (MIT)'),
+    'minimap': ('impossible : aucune native de mini-carte / radar (taille, zoom, grande carte) dans la table de 0x6AF783D4 hormis UNLOCK_MINIMAP_ANGLE et _REMOVE_PROP_FROM_MINIMAP', 'Divers › Carte', '—', '0xE8643D5FAC8C2171', SH),
+    'filters1': (A1, 'Divers › Filtres', 'Options diverses › Filtres d’écran (filtres timecycle, intensité, vision nocturne, effacer)', 'SET_TIMECYCLE_MODIFIER / _STRENGTH, ANIMPOSTFX_STOP_ALL', SH),
+    'thermal': ('impossible : aucun modificateur timecycle ni effet de post-traitement thermique / FLIR connu dans ce build (la vision nocturne EquipmentNightVision_Dark existe et est proposée)', 'Divers › Filtres', '—', '—', SH),
+    'postfx': ('impossible : SSAO, profondeur de champ, vignette, exposition, contraste, saturation, éclairage ambiant et étalonnage sont chez Menyoo des shaders DX12 de son overlay ; le jeu n’expose que des modificateurs timecycle nommés (Filtres d’écran)', 'Divers › Visuels', '—', '—', '—'),
+    'sky': (A2, 'Divers › Visuels', 'Options diverses › Visuels › Couleur du ciel (expérimental : écriture à chaque image, sans hook ; non vérifié en jeu) + teinte', 'tampons du keyframe timecycle 0x0AB48D40 / 0x0AB4A400, 8 triplets RVB', 'chiev-vi vi_sky.h (GPL-3.0) / Menyoo DX12 v3.1.8 (MIT)'),
+    'lod1': (A2, 'Divers › Visuels', 'Options diverses › Visuels', 'voir lignes LOD', CH),
+    'fav': (A1, 'Favoris', 'Favoris (Tab / Y épingle une ligne)', 'menu Yasmani', YA),
+    'favreorder': (NF + 'réordonner les favoris : gauche / droite y règlent déjà les valeurs des lignes épinglées ; ils restent dans l’ordre d’épinglage', 'Favoris', '—', '—', '—'),
+    'search': (A1, 'Recherche', 'Recherche globale du menu', 'menu Yasmani', YA),
+    'lang': (NF + 'le menu Yasmani est en français seulement (libellés dans le code) ; une deuxième langue demanderait de doubler ~1 200 libellés', 'Paramètres', '—', '—', '—'),
+    'config': (A1, 'Paramètres', 'Paramètres (réglages enregistrés automatiquement dans le fichier de Yasmani ; tout remettre par défaut ; version)', 'Store Yasmani', YA),
+    'keys1': (A1, 'Paramètres › Commandes', 'Paramètres › Raccourcis personnalisés (10 actions, touches F1-F3, Inser, Suppr, pavé, lettres)', 'yasmani.toml [keys], more.rs', YA),
+    'keysD': (D, 'Paramètres › Commandes', 'Ouverture du menu : F4 ou RB + gauche ; le jeu ne reçoit pas les touches menu ouvert', 'yasmani.toml [keys]', YA),
+    'mouse': ('impossible : Yasmani lit le clavier et la manette à travers le jeu ; il n’a pas d’entrée souris et la table de natives n’a aucune vibration de manette (pas de SET_PAD_SHAKE / STOP_PAD_SHAKE)', 'Paramètres › Commandes', '—', '—', SH),
+    'keypreset': (NF + 'préréglages de touches du vol libre (ZQSD / WASD / pavé) : le no-clip et la caméra libre suivent les commandes de déplacement du jeu (manette et clavier configurés dans le jeu)', 'Paramètres › Commandes', '—', '—', '—'),
+    'sounds1': (A1, 'Paramètres › Sons', 'Paramètres › Sons du menu', 'play_frontend 0xC39B8368', YA),
+    'soundtest': (A2, 'Paramètres › Sons', 'Paramètres › Tester les sons du menu', 'play_frontend', YA),
+    'wav': ('impossible : Yasmani ne joue que les sons frontaux du jeu (play_frontend) ; il n’a pas de sortie audio pour des fichiers WAV et la table n’a pas de volume des sons frontaux', 'Paramètres › Sons', '—', '—', YA),
+})

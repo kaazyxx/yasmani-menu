@@ -196,6 +196,11 @@ opts! {
     DetachSelected, DetachAll, AttachReset, PresetCarryAhead, PresetHat, PresetRoof, PresetBumper, SelectedScale,
     SelectedScale2, SubMaps, SubWeaponGroups, SaveLoadout, EquipLoadout, RandomWeaponShot, ArmNearbyHeld, SpoonAddVehicle,
     SpoonBring, SpoonClone, SpoonGrab, SpoonCollision, TowAimed, TowRelease,
+    // Theme, HUD, camera, sky.
+    SubTheme, ThemePreset, MenuX, MenuY, MenuScale, PanelAlpha, ColAccent, ColAccent2, ColBanner, ColPanel, ColHighlight, ColText,
+    ShowDescription, ShowFooter, ShowCounter, ShowLogo, BannerGradient, CenterOptions, BoldOptions, ThemeAccentBar, MenuTitle,
+    MenuSnap, ThemeSave, SubThemes, ThemeReset, Crosshair, CrossColour, Letterbox, LetterboxSize, TelemetryBar, AnalogClock,
+    CamRoll, DollyAdd, DollyPlay, DollyStop, DollyClear, DollyLoop, DollySeconds, DollyStatus, SkyColour, SkyColourPick, TestSound,
 }
 
 const N: usize = ALL.len();
@@ -222,6 +227,10 @@ pub fn val(o: O) -> i32 {
         v => v,
     }
 }
+pub(crate) fn reset_val(o: O) {
+    VALS[o as usize].store(i32::MIN, Relaxed);
+}
+
 pub(crate) fn set_val(o: O, v: i32) {
     VALS[o as usize].store(v, Relaxed);
 }
@@ -797,6 +806,7 @@ pub const P_VISUALS: u32 = 133;
 pub const P_VOICE: u32 = 134;
 pub const P_GYM: u32 = 135;
 pub const P_ATTACH: u32 = 136;
+pub const P_THEME: u32 = 137;
 
 use O::*;
 
@@ -861,7 +871,7 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
         ]),
         P_WATER => ("Eau et niveau de la mer", &[SeaLevel, WaveStrength, FloodAnkle, FloodStreet, FloodRoof, FloodAtlantis, DrainOcean, SeaReset]),
         P_GRAVITY => ("Gravité du monde", &[WorldGravity, GravZero, GravMoon, GravLow, GravEarth, GravHeavy, GravGlue, MoonBurst, PlayerLowGravity, VehGravity, VehGravityReset]),
-        P_VISUALS => ("Visuels", &[LodScale]),
+        P_VISUALS => ("Visuels", &[LodScale, SkyColour, SkyColourPick]),
         P_NEARBY => ("PNJ et véhicules proches", &[
             KillPeds, FreezePeds, UnfreezePeds, FreezeVehs, UnfreezeVehs, ExplodeVehs, RepairVehs, LaunchVehs, LaunchPeds, Riot,
             Surrender, ArmPeds, DisarmPeds,
@@ -878,11 +888,16 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
         ]),
         crate::extras::MONEY => ("Argent", &[Cash1k, Cash10k, Cash100k, Cash1m]),
         P_MISC => ("Divers", &[SubCamera, SubFilters, SubHud, SubVisuals, SubRadio, Inspect, Look, LogPosition]),
-        P_CAMERA => ("Caméra", &[FirstPerson, FreeCam, FreeCamSpeed, FreeCamFov, ShakeAmp, StopShake, NoShake]),
+        P_CAMERA => ("Caméra", &[FirstPerson, FreeCam, FreeCamSpeed, FreeCamFov, CamRoll, ShakeAmp, StopShake, NoShake, DollyAdd, DollyPlay, DollyStop, DollyClear, DollyLoop, DollySeconds, DollyStatus]),
         P_FILTERS => ("Filtres d'écran", &[Filter, FilterStrength, NightVision, ClearFx]),
-        P_HUD => ("Options HUD", &[HudCoords, HudSpeed, SpeedUnit, HudClock, HudFps, HudCompass]),
+        P_HUD => ("Options HUD", &[HudCoords, HudSpeed, SpeedUnit, HudClock, HudFps, HudCompass, Crosshair, CrossColour, Letterbox, LetterboxSize, TelemetryBar, AnalogClock]),
         P_RADIO => ("Radio", &[RadioNext]),
-        P_SETTINGS => ("Paramètres", &[Sounds, SubKeys, ClearKeys, ClearFavourites, ResetAll, About]),
+        P_SETTINGS => ("Paramètres", &[SubTheme, Sounds, TestSound, SubKeys, ClearKeys, ClearFavourites, ResetAll, About]),
+        P_THEME => ("Thème du menu", &[
+            ThemePreset, MenuX, MenuY, MenuScale, PanelAlpha, ColAccent, ColAccent2, ColBanner, ColPanel, ColHighlight, ColText,
+            ShowDescription, ShowFooter, ShowCounter, ShowLogo, BannerGradient, CenterOptions, BoldOptions, ThemeAccentBar, MenuTitle,
+            MenuSnap, ThemeSave, SubThemes, ThemeReset,
+        ]),
         P_KEYS => ("Raccourcis", &[KbNoclip, KbGod, KbWaypoint, KbRepair, KbClean, KbClearWanted, KbSuperJump, KbTelekinesis, KbSpawnLast, KbRagdoll]),
         _ => return None,
     })
@@ -1874,7 +1889,7 @@ fn freecam_step(g: &Game<'_>) {
     }
     let dt = 1.0 / 30.0;
     let _ = c.set_position(cur.position + dir * (speed * dt));
-    let _ = c.set_rotation(view.rotation);
+    let _ = c.set_rotation(yasmani::Rotation { roll: val(O::CamRoll) as f32, ..view.rotation });
     let _ = c.set_fov(val(O::FreeCamFov) as f32);
 }
 
@@ -2763,6 +2778,7 @@ pub fn start(g: &Game<'_>) {
             set_val(*k, (v as i32).clamp(0, KEYS.len() as i32 - 1));
         }
     }
+    crate::theme::start(g);
     g.every(1, |g| {
         tick(g, true);
         Ok(Flow::Continue)

@@ -47,6 +47,7 @@ extern crate alloc;
 mod act;
 mod anims_data;
 mod extras;
+mod hud;
 mod more;
 mod ped_names;
 mod lists;
@@ -58,6 +59,7 @@ mod plus;
 mod preset_names;
 mod raw;
 mod spooner;
+mod theme;
 mod vehicle_classes;
 mod wardrobe_data;
 

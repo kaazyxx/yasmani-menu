@@ -167,6 +167,48 @@ pub fn def(o: O) -> Def {
         SpoonBring => d("Amener l'objet sélectionné ici", "Devant toi.", a, &[]),
         SpoonClone => d("Cloner l'objet sélectionné", "Le même modèle, 2 m à côté.", a, &[]),
         SpoonCollision => d("Collision de l'objet sélectionné", "", t, &[crate::extras::n::SET_ENTITY_COLLISION]),
+        SubTheme => d("Thème du menu", "Couleurs, position, taille, titre, police, lignes affichées.", K::Sub(more::P_THEME), &[]),
+        ThemePreset => d("Thème", "Gauche / droite : 19 thèmes (Classique cyan, Rouge sang, Cyberpunk...).", K::Val(names(0, crate::theme::PRESET_NAMES)), &[]),
+        MenuX => d("Position horizontale", "Pixels depuis la gauche (écran 1920).", K::Val(spec(0, 1400, 20, 72, Show::Int(" px"))), &[]),
+        MenuY => d("Position verticale", "Pixels depuis le haut (écran 1080).", K::Val(spec(0, 700, 20, 72, Show::Int(" px"))), &[]),
+        MenuScale => d("Taille du menu", "1,50 : taille d'origine.", K::Val(spec(60, 220, 5, 150, Show::Hundredth("x"))), &[]),
+        PanelAlpha => d("Opacité du fond", "", K::Val(spec(30, 100, 5, 86, Show::Int(" %"))), &[]),
+        ColAccent => d("Couleur d'accent", "", K::Val(names(0, crate::theme::COL_NAMES)), &[]),
+        ColAccent2 => d("Couleur d'accent 2", "", K::Val(names(0, crate::theme::COL_NAMES)), &[]),
+        ColBanner => d("Couleur du bandeau", "", K::Val(names(0, crate::theme::COL_NAMES)), &[]),
+        ColPanel => d("Couleur du fond", "", K::Val(names(0, crate::theme::COL_NAMES)), &[]),
+        ColHighlight => d("Couleur de la sélection", "", K::Val(names(0, crate::theme::COL_NAMES)), &[]),
+        ColText => d("Couleur du texte", "", K::Val(names(0, crate::theme::COL_NAMES)), &[]),
+        ShowDescription => d("Barre de description", "", t, &[]),
+        ShowFooter => d("Pied de menu (nom et position)", "", t, &[]),
+        ShowCounter => d("Compteur d'options", "", t, &[]),
+        ShowLogo => d("Logo du bandeau", "", t, &[]),
+        BannerGradient => d("Dégradé du bandeau", "", t, &[]),
+        CenterOptions => d("Options centrées", "", t, &[]),
+        BoldOptions => d("Police grasse pour les options", "", t, &[]),
+        ThemeAccentBar => d("Barre et logo aux couleurs du thème", "", t, &[]),
+        MenuTitle => d("Titre du menu", "Tape le nom affiché dans le bandeau.", a, &[]),
+        MenuSnap => d("Remettre le menu en haut à gauche", "", a, &[]),
+        ThemeSave => d("Sauvegarder ce thème", "", a, &[]),
+        SubThemes => d("Thèmes sauvegardés", "", K::Sub(crate::theme::P_THEMES), &[]),
+        ThemeReset => d("Thème d'origine", "Remet le look Yasmani.", a, &[]),
+        Crosshair => d("Réticule", "Dessiné au centre de l'écran, menu fermé.", K::Val(names(0, &["Aucun", "Point", "Croix", "Tactique", "Cercle"])), &[]),
+        CrossColour => d("Couleur du réticule", "", K::Val(names(14, crate::theme::PALETTE_NAMES)), &[]),
+        Letterbox => d("Bandes cinéma", "Bandes noires en haut et en bas.", t, &[]),
+        LetterboxSize => d("Hauteur des bandes", "", K::Val(spec(40, 240, 10, 130, Show::Int(" px"))), &[]),
+        TelemetryBar => d("Barre de télémétrie", "FPS, position et heure en haut de l'écran.", t, &[]),
+        AnalogClock => d("Horloge à aiguilles", "L'heure du jeu en haut à droite.", t, &[]),
+        CamRoll => d("Roulis de la caméra libre (inclinaison)", "", K::Val(spec(-45, 45, 5, 0, Show::Int("°"))), &[]),
+        DollyAdd => d("Travelling : ajouter un point (vue actuelle)", "", a, &[]),
+        DollyPlay => d("Travelling : lire le chemin", "La caméra glisse d'un point à l'autre.", a, &[]),
+        DollyStop => d("Travelling : arrêter", "", a, &[]),
+        DollyClear => d("Travelling : effacer les points", "", a, &[]),
+        DollyLoop => d("Travelling : en boucle", "", t, &[]),
+        DollySeconds => d("Travelling : durée d'un segment", "", K::Val(spec(1, 15, 1, 4, Show::Int(" s"))), &[]),
+        DollyStatus => d("Travelling : état", "", a, &[]),
+        SkyColour => d("Couleur du ciel (expérimental)", "Réécrit les teintes du ciel à chaque image.", t, &[]),
+        SkyColourPick => d("Teinte du ciel", "", K::Val(names(3, crate::theme::PALETTE_NAMES)), &[]),
+        TestSound => d("Tester les sons du menu", "Joue le son « valider » du jeu.", a, &[]),
         SubClasses => d("Véhicules par catégorie", "Les catégories du jeu : supercars, motos, bateaux, avions...", K::Sub(crate::lsc::P_CLASSES), &[]),
         SubSavedVeh => d("Véhicules sauvegardés", "Sauvegarde le véhicule actuel avec ses pièces ; refais-le apparaître.", K::Sub(crate::lsc::P_SAVED_VEH), &[]),
         _ => d("?", "", a, &[]),
@@ -316,6 +358,12 @@ pub fn switch(g: &Game<'_>, o: O, want: bool) -> Result<bool> {
             set_on(o, want);
             Ok(true)
         }
+        O::ShowDescription | O::ShowFooter | O::ShowCounter | O::ShowLogo | O::BannerGradient | O::CenterOptions | O::BoldOptions
+        | O::ThemeAccentBar => {
+            set_on(o, want);
+            crate::theme::apply(g);
+            Ok(true)
+        }
         O::WaveArena => {
             set_on(o, want);
             if want {
@@ -435,6 +483,8 @@ pub fn apply(g: &Game<'_>, o: O, v: i32, chosen: bool) -> Result<()> {
             };
             crate::act::wear(g, h, v as f32 / 10.0)?;
         }
+        O::ThemePreset | O::MenuX | O::MenuY | O::MenuScale | O::PanelAlpha | O::ColAccent | O::ColAccent2 | O::ColBanner | O::ColPanel
+        | O::ColHighlight | O::ColText => crate::theme::apply(g),
         O::VehDirt => {
             let mut a = yasmani::commands::Args::new();
             a.handle(more::veh_h(g)?).f32(v as f32);
@@ -503,6 +553,30 @@ pub fn act(g: &Game<'_>, o: O) -> Result<()> {
             g.add_explosion(v.position()?, 7, 1.0, true, false, 1.0)?;
         }
         O::CarryNearest => crate::act::toggle_carry(g)?,
+        O::MenuTitle => {
+            g.ask_text("Titre du menu", "YASMANI", |g, text| {
+                if let Some(t) = text {
+                    let _ = g.store().set("theme.title", t.trim());
+                    crate::theme::apply(g);
+                }
+                Ok(())
+            })?;
+        }
+        O::MenuSnap => {
+            set_val(O::MenuX, 72);
+            set_val(O::MenuY, 72);
+            crate::theme::apply(g);
+        }
+        O::ThemeSave => crate::theme::save_as(g)?,
+        O::ThemeReset => crate::theme::reset(g),
+        O::DollyAdd => crate::hud::add_key(g),
+        O::DollyPlay => crate::hud::play(g)?,
+        O::DollyStop => crate::hud::stop(g),
+        O::DollyClear => crate::hud::clear(g),
+        O::DollyStatus => say(g, &crate::hud::status()),
+        O::TestSound => {
+            let _ = yasmani::audio::play_frontend(g, 0xC39B_8368, 0x2290_93E8);
+        }
         O::TowAimed => {
             let mine = more::veh_h(g)?;
             let (_, _, e) = crate::extras::aim_hit(g, 120.0).ok_or(Error::NotFound)?;

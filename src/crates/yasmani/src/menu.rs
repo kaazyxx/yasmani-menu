@@ -189,6 +189,122 @@ impl Page {
 /// (a setting of the trainer, read by the runtime).
 pub static SOUNDS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
+/// The menu's look: position (stage pixels, 1920x1080), scale (hundredths), colours (0xRRGGBB), panel
+/// alpha (hundredths), flags (1 description, 2 footer, 4 counter, 8 logo, 16 banner gradient, 32
+/// centred labels, 64 bold options, 128 accent bar in the theme colours) and the title. A mod sets it
+/// with [`set_style`]; the runtime hands it to the menu movie (`yasmani_style`) before the next draw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Style {
+    pub x: i32,
+    pub y: i32,
+    pub scale: i32,
+    pub accent: u32,
+    pub accent2: u32,
+    pub banner_top: u32,
+    pub banner_bottom: u32,
+    pub panel: u32,
+    pub panel_alpha: i32,
+    pub highlight: u32,
+    pub text: u32,
+    pub text_dim: u32,
+    pub row_alt: u32,
+    pub flags: u32,
+}
+
+impl Style {
+    /// The movie's own look (Projet Yasmani colours, top-left, 1.5x).
+    pub const DEFAULT: Style = Style {
+        x: 72,
+        y: 72,
+        scale: 150,
+        accent: 0xF0287A,
+        accent2: 0xFF9A3C,
+        banner_top: 0x140A2A,
+        banner_bottom: 0x07030F,
+        panel: 0x0B0716,
+        panel_alpha: 86,
+        highlight: 0xF2F2F2,
+        text: 0xF2F2F2,
+        text_dim: 0x9A93B0,
+        row_alt: 0x140B26,
+        flags: 1 | 2 | 4 | 8 | 16,
+    };
+}
+
+static STYLE: [core::sync::atomic::AtomicU32; 14] = [const { core::sync::atomic::AtomicU32::new(0) }; 14];
+static STYLE_NAME: [core::sync::atomic::AtomicU8; 24] = [const { core::sync::atomic::AtomicU8::new(0) }; 24];
+/// Bumped by every [`set_style`] (0: never set, the movie keeps its own look).
+pub static STYLE_GEN: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// Sets the menu's look and title (`name` up to 24 bytes; empty keeps the current one).
+pub fn set_style(s: &Style, name: &str) {
+    use core::sync::atomic::Ordering::Relaxed;
+    let v = [
+        s.x as u32, s.y as u32, s.scale as u32, s.accent, s.accent2, s.banner_top, s.banner_bottom, s.panel, s.panel_alpha as u32,
+        s.highlight, s.text, s.text_dim, s.row_alt, s.flags,
+    ];
+    for (a, x) in STYLE.iter().zip(v) {
+        a.store(x, Relaxed);
+    }
+    let b = name.as_bytes();
+    let n = if b.len() <= 24 { b.len() } else { name.char_indices().map(|(i, _)| i).filter(|&i| i <= 24).last().unwrap_or(0) };
+    for (i, a) in STYLE_NAME.iter().enumerate() {
+        a.store(if i < n { b[i] } else { 0 }, Relaxed);
+    }
+    STYLE_GEN.fetch_add(1, Relaxed);
+}
+
+/// The look last set, its title and its generation.
+pub fn style() -> (Style, String, u32) {
+    use core::sync::atomic::Ordering::Relaxed;
+    let g = |i: usize| STYLE[i].load(Relaxed);
+    let s = Style {
+        x: g(0) as i32,
+        y: g(1) as i32,
+        scale: g(2) as i32,
+        accent: g(3),
+        accent2: g(4),
+        banner_top: g(5),
+        banner_bottom: g(6),
+        panel: g(7),
+        panel_alpha: g(8) as i32,
+        highlight: g(9),
+        text: g(10),
+        text_dim: g(11),
+        row_alt: g(12),
+        flags: g(13),
+    };
+    let bytes: Vec<u8> = STYLE_NAME.iter().map(|a| a.load(Relaxed)).take_while(|&b| b != 0).collect();
+    (s, String::from_utf8(bytes).unwrap_or_default(), STYLE_GEN.load(Relaxed))
+}
+
+const HUD_MAX: usize = 1024;
+static HUD: [core::sync::atomic::AtomicU8; HUD_MAX] = [const { core::sync::atomic::AtomicU8::new(0) }; HUD_MAX];
+/// Bumped by every [`set_hud`] that changes the HUD.
+pub static HUD_GEN: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// Sets the HUD the menu movie draws even with the menu closed (see Menu.hx `HudLayer`: lines of
+/// tab-separated items, `cross`, `bars`, `clock`, `text`). Empty: nothing. Up to 1 KB.
+pub fn set_hud(spec: &str) {
+    use core::sync::atomic::Ordering::Relaxed;
+    if hud() == spec {
+        return;
+    }
+    let b = spec.as_bytes();
+    let n = b.len().min(HUD_MAX - 1);
+    for (i, a) in HUD.iter().enumerate() {
+        a.store(if i < n { b[i] } else { 0 }, Relaxed);
+    }
+    HUD_GEN.fetch_add(1, Relaxed);
+}
+
+/// The HUD last set.
+pub fn hud() -> String {
+    use core::sync::atomic::Ordering::Relaxed;
+    let bytes: Vec<u8> = HUD.iter().map(|a| a.load(Relaxed)).take_while(|&b| b != 0).collect();
+    String::from_utf8(bytes).unwrap_or_default()
+}
+
 /// What the player chose.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {

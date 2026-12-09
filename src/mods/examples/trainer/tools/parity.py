@@ -67,7 +67,7 @@ def setc(path):
     print(n, 'rows set')
 
 def short(st):
-    for k in ('déjà là', 'ajouté (passe 1)', 'ajouté (passe 2)', 'impossible', 'à revoir'):
+    for k in ('déjà là', 'ajouté (passe 1)', 'ajouté (passe 2)', 'impossible', 'non fait', 'à revoir'):
         if st.startswith(k):
             return k
     return st
@@ -78,7 +78,7 @@ def md(out):
     sec = collections.defaultdict(collections.Counter)
     for r in rows:
         sec[r['section']][short(r['status'])] += 1
-    K = ['déjà là', 'ajouté (passe 1)', 'ajouté (passe 2)', 'impossible', 'à revoir']
+    K = ['déjà là', 'ajouté (passe 1)', 'ajouté (passe 2)', 'impossible', 'non fait', 'à revoir']
     L = []
     L.append('# MENYOO-PARITY : les options de Menyoo DX12 dans le Yasmani Menu\n')
     L.append('Inventaire de **toutes les étiquettes d’option** de Menyoo DX12 v3.4.2 (pack `config/languages/en-US.json`, libellés français de `fr-FR.json`), **revues ligne par ligne** (deuxième passe, 09/12/2026). Source de vérité : `docs/parity/audit.tsv` du dépôt yasmani-menu ; ce fichier en est généré (`src/mods/examples/trainer/tools/parity.py md`).')
@@ -87,7 +87,7 @@ def md(out):
     L.append('- Options : **%d**' % len(rows))
     for k in K:
         L.append('- **%s** : %d' % (k, cnt.get(k, 0)))
-    L.append('\nStatuts : *déjà là* = existait avant la parité Menyoo ; *ajouté (passe 1)* = commits ef43629 / ee41178 ; *ajouté (passe 2)* = cette passe ; *impossible* = avec la raison précise ; *à revoir* = pas encore repris dans la deuxième passe.\n')
+    L.append('\nStatuts : *déjà là* = existait avant la parité Menyoo ; *ajouté (passe 1)* = commits ef43629 / ee41178 ; *ajouté (passe 2)* = cette passe ; *impossible* = avec le blocage précis ; *non fait* = faisable mais pas fait dans cette passe, avec la raison ; *à revoir* = pas encore repris dans la deuxième passe.\n')
     L.append('| Section | ' + ' | '.join(K) + ' |')
     L.append('|---|' + '---|' * len(K))
     for s in sorted(sec):

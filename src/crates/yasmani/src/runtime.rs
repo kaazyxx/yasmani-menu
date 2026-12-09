@@ -920,6 +920,10 @@ struct MenuRuntime {
     shown: Option<View>,
     /// The controller's menu buttons.
     pad: PadMenu,
+    /// The look ([`crate::menu::set_style`]) the movie has (its generation; 0: its own).
+    style_gen: u32,
+    /// The HUD ([`crate::menu::set_hud`]) the movie has.
+    hud_gen: u32,
 }
 
 const PAD_UP: u16 = 1;
@@ -1148,6 +1152,8 @@ impl MenuRuntime {
             prompt: None,
             failed: false,
             shown: None,
+            style_gen: 0,
+            hud_gen: 0,
             pad: PadMenu::default(),
         }
     }
@@ -1155,10 +1161,13 @@ impl MenuRuntime {
     /// Brings the movie up to date with the menu.
     fn render(&mut self) {
         let view = self.menu.view();
-        if view == self.shown || self.failed {
+        let style_gen = crate::menu::STYLE_GEN.load(core::sync::atomic::Ordering::Relaxed);
+        let hud_gen = crate::menu::HUD_GEN.load(core::sync::atomic::Ordering::Relaxed);
+        if (view == self.shown && style_gen == self.style_gen && hud_gen == self.hud_gen) || self.failed {
             return;
         }
-        if view.is_some() && self.movie.is_none() {
+        let want = view.is_some() || hud_gen != self.hud_gen;
+        if want && self.movie.is_none() {
             // SAFETY: on the home thread, inside the hook.
             // Each linked mod has its own scene and movie name.
             let (slot, count) = link::slot();
@@ -1178,7 +1187,7 @@ impl MenuRuntime {
             }
         }
         let Some(movie) = &mut self.movie else { return };
-        if view.is_some() && !movie.on_screen() {
+        if want && !movie.on_screen() {
             if !movie.ready() {
                 return; // the game runs the movie's first frame first: try again next call
             }
@@ -1190,6 +1199,40 @@ impl MenuRuntime {
                     self.menu.close();
                     return;
                 }
+            }
+        }
+        if hud_gen != self.hud_gen && movie.on_screen() {
+            let spec = crate::menu::hud();
+            if movie.invoke("root.yasmani_hud", &[ui::Arg::Str(&spec)]).is_some() {
+                self.hud_gen = hud_gen;
+            }
+        }
+        if style_gen != self.style_gen && movie.on_screen() {
+            let (s, name, g) = crate::menu::style();
+            let r = movie.invoke(
+                "root.yasmani_style",
+                &[
+                    ui::Arg::Int(s.x),
+                    ui::Arg::Int(s.y),
+                    ui::Arg::Int(s.scale),
+                    ui::Arg::Int(s.accent as i32),
+                    ui::Arg::Int(s.accent2 as i32),
+                    ui::Arg::Int(s.banner_top as i32),
+                    ui::Arg::Int(s.banner_bottom as i32),
+                    ui::Arg::Int(s.panel as i32),
+                    ui::Arg::Int(s.panel_alpha),
+                    ui::Arg::Int(s.highlight as i32),
+                    ui::Arg::Int(s.text as i32),
+                    ui::Arg::Int(s.text_dim as i32),
+                    ui::Arg::Int(s.row_alt as i32),
+                    ui::Arg::Int(s.flags as i32),
+                    ui::Arg::Str(&name),
+                ],
+            );
+            if r.is_some() {
+                self.style_gen = g;
+                // Redraw with the new look.
+                self.shown = None;
             }
         }
         let done = match &view {
