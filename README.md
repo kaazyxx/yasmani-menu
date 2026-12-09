@@ -20,23 +20,35 @@ fichiers du jeu, ni les sauvegardes.
    à la manette.
 
 **Commandes du menu** : flèches / croix directionnelle (maintenir pour défiler), Entrée / A pour
-choisir, Échap / B pour revenir, Page haut-bas / LB-RB pour changer de page.
+choisir, Échap / B pour revenir, Page haut-bas / LB-RB pour changer de page, **gauche / droite**
+pour changer une valeur (« 5 »), **Tab / Y** pour épingler une ligne dans les Favoris.
 
 **Raccourcis** : F5 véhicule, F6 armes, F7 retirer le niveau de recherche, F8 jamais recherché,
-F9 mode dieu, F10 compagnon, F11 placer un accessoire.
+F9 mode dieu, F10 compagnon, F11 placer un accessoire ; dix raccourcis de plus réglables dans
+Paramètres › Raccourcis personnalisés (no-clip, invincibilité, TP au repère, réparer, nettoyer,
+effacer la recherche, super saut, télékinésie, dernier véhicule, chute).
 
 ## Contenu du menu
 
+La page principale reprend les sections de Menyoo DX12 (libellés de ses packs de langue, MIT) ;
+le détail option par option, avec ce qui est impossible et pourquoi, est dans `MENYOO-PARITY.md`
+(dossier Gta6).
+
 | Page | Ce qu'il y a |
 |---|---|
-| **Joueur** | santé, invincibilité, munitions, endurance, course rapide, proofs, pas de ragdoll, noclip, vraie vue à la première personne |
-| **Personnage** | jouer Jason / Lucia / Mandy, enregistrer la personne la plus proche et jouer son apparence, enlever / remettre des vêtements pièce par pièce |
-| **Véhicule** | réparer, retourner, booster, invincible, **nitro** (rechargée en permanence), **préréglages d'usine** (police, taxi, couleurs, pièces) |
-| **Armes** | n'importe quelle arme |
-| **Monde** | téléportation au marqueur, heure, météo, ralenti, vider la zone, passer une mission ou une cinématique, sans PNJ |
-| **Armes spéciales** | balles explosives, incendiaires, pistolet de téléportation, de suppression, à force ; télékinésie |
-| **Éditeur d'objets** | placer un objet (modèles chargés autour de toi, ou par hash), le déplacer et le tourner sur 6 axes, le figer, le supprimer, liste des objets placés |
-| **Argent** | soldes portefeuille, banque, planque et total, lus par les fonctions du jeu (lecture seule) |
+| **Favoris / Recherche globale** | les lignes épinglées ; une recherche dans tout le menu |
+| **Options du joueur** | santé, invincibilité, munitions, endurance, course, immunités (toutes), recherche et police, super saut / course, champ de force, no-clip, télékinésie, invisibilité, opacité, gel, sans gravité / collision, souffle infini, capacité spéciale, vue 1re personne, actions (nettoyer, mains en l'air, couvert...) |
+| **Apparence, garde-robe** | Jason / Lucia / Mandy, jouer n'importe quel PNJ (863 modèles nommés) ou animal, devenir le PNJ proche, prendre sa tenue, tenues sauvegardées, vêtements pièce par pièce |
+| **Options de véhicules** | réparer, laver, réparation auto, indestructible, pneus, nitro, préréglages d'usine (ou aléatoire), portières, phares, serrures, cascades, pilote automatique, burnout, boost klaxon, limites de vitesse, gravité, invisibilité |
+| **Générateur de véhicules** | tous les véhicules ; dedans ou non, invincible, supprimer le précédent, dernier, aléatoire, par hash |
+| **Options d'armes** | toute arme, kits du jeu, munitions, armes spéciales (16 modes : explosives, incendiaires, téléportation, suppression, force, foudre, feu d'artifice, eau, gel, soin, lanceur / vol de véhicule, frappe aérienne, échange d'âmes, un coup, explosion au choix) |
+| **Téléportation** | repère, coordonnées, pas, lieux sauvegardés, chutes libres, second personnage |
+| **Météo / Heure** | types, pluie, neige, éclairs, cycle ; heure, pause, synchro PC, vitesse du jour et du jeu, ralenti en visant, monde figé |
+| **Monde et population** | missions et cinématiques, sans PNJ, densités, police / trains / bateaux, fuite, émeute, météores, explosions, actions sur les PNJ et véhicules proches |
+| **PNJ, escouade et IA** | gardes du corps en escouade, tueurs à gages, clones, ordres, générateur de PNJ |
+| **Éditeur d'objets** | placer, déplacer et tourner sur 6 axes, figer, supprimer |
+| **Argent et banque** | soldes (lecture), ajouter de l'argent liquide |
+| **Options diverses / Paramètres** | caméra libre, secousses, filtres d'écran, HUD (coordonnées, vitesse, horloge, FPS, boussole), radio, inspecteur ; sons du menu, raccourcis, remise à zéro |
 
 **Télékinésie** : vise une voiture, une personne ou un objet, appuie sur **E** (croix droite à la manette)
 pour la saisir ; elle suit ta visée ; **tire** pour la lancer, relâche la visée pour la lâcher.
@@ -46,7 +58,9 @@ pour la saisir ; elle suit ta visée ; **tire** pour la lancer, relâche la vis�
 **Maj** plus vite ; **5** objet suivant. À la manette : page « Objet sélectionné », une ligne par axe.
 
 Si le jeu n'a pas une des commandes utilisées, la ligne dit « indisponible » et rien n'est appelé.
-Les néons ne sont pas proposés : aucune commande ni adresse connue ne les pilote dans cette version.
+Les néons et la peinture RVB libre ne sont pas proposés : aucune commande ni adresse connue ne les
+pilote dans cette version. Thèmes, échelle et position du menu attendent une recompilation du film
+du menu (Haxe 4).
 
 ## Mise à jour sans redémarrer le jeu
 
@@ -96,10 +110,11 @@ handlers) ; idées et données reprises de projets libres compatibles avec la GP
 | [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene), © 2026 ACDevkit and the Kerosene contributors | MIT | boucle des armes spéciales (`src/weapons.cpp`), lecture/application des préréglages (`src/vehpresets.cpp`), trace des natives d'items véhicule (ajout `0xF8D9…` / retrait `0xBAF4…`), getters de soldes (`src/wallet.cpp`) |
 | [letilav0/VISE](https://github.com/letilav0/VISE), © 2026 letilav0 | MIT | natives nitro (capacité / niveau), principe de la télékinésie, vue 1re personne |
 | [KillianG/gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk), © 2026 KillianG | MIT | adresses des getters de soldes (`src/game/wallet.cpp`) |
+| modpapi/scripthook-vi (suite) | GPL-3.0 | ~120 natives de `more.rs` avec leurs cellules et le comportement vu en jeu (`samples/trainer/trainer.hpp`, `docs/TRAINER.md`) ; noms des 863 modèles de personnes et des 217 kits d'armes (`ped_models.tsv`, `loadouts.tsv` → `ped_names.rs`) |
 | [x225franc/Z-ROX-Mod-Menu](https://github.com/x225franc/Z-ROX-Mod-Menu) | GPL-3.0 | vue 1re personne par `0xF800DCFF50A3EC2B` |
 
 Les avis de licence MIT complets sont dans [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt).
-Rien n'est repris de Menyoo.
+De Menyoo DX12 ne sont repris que les libellés et leur traduction française (packs de langue `config/languages`, © joeplenty, licence MIT) ; aucun code ni fichier binaire.
 
 Le logo Projet Yasmani (Y au pinceau) est un dessin original, sans aucune image de Rockstar.
 Les polices DejaVu Sans embarquées dans le menu sont sous leur propre licence
