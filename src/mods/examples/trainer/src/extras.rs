@@ -286,7 +286,7 @@ pub fn tk_tick(g: &Game<'_>) {
 }
 
 /// The point the gameplay camera's line hits (what the crosshair is on), and the entity there.
-fn aim_hit<'g>(g: &'g Game<'_>, reach: f32) -> Option<(Vec3, Vec3, Option<yasmani::Entity<'g>>)> {
+pub(crate) fn aim_hit<'g>(g: &'g Game<'_>, reach: f32) -> Option<(Vec3, Vec3, Option<yasmani::Entity<'g>>)> {
     let me = g.player().ok()?;
     let cam = g.gameplay_camera();
     let dir = look_direction(cam.rotation);

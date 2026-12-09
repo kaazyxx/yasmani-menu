@@ -47,7 +47,11 @@ extern crate alloc;
 mod extras;
 mod more;
 mod ped_names;
+mod lists;
+mod places;
+mod plus;
 mod preset_names;
+mod raw;
 mod spooner;
 
 use alloc::string::String;
@@ -920,7 +924,10 @@ impl TrainerMenu {
                 self.found.clear();
                 Page::new(more::P_SEARCH, "Recherche globale du menu", alloc::vec![Row::action("Tape le nom d'une option...")]).with_search()
             }
-            _ => more::build(g, id)?,
+            _ => match more::build(g, id) {
+                Some(p) => p,
+                None => plus::build(g, id)?,
+            },
         })
     }
 
@@ -1127,6 +1134,16 @@ impl MenuHandler for TrainerMenu {
                 return Ok(());
             }
             more::Handled::No => {}
+        }
+        match plus::event(g, menu, &event)? {
+            Some(Some(id)) => {
+                if let Some(p) = self.build(g, id) {
+                    menu.push(p);
+                }
+                return Ok(());
+            }
+            Some(None) => return Ok(()),
+            None => {}
         }
         if self.extras.event(g, menu, &event)? {
             return Ok(());

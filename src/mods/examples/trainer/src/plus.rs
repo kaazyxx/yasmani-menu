@@ -1,0 +1,590 @@
+//! The second pass on Menyoo DX12's options: what the first pass left "later" or "impossible" and
+//! that this build can do after all. Options are variants of [`crate::more::O`] (so favourites,
+//! search and hotkeys see them); their definitions and behaviour live here, the catalogue pages
+//! (places, mod shop, wardrobe, animations...) in their own modules.
+//!
+//! Game functions without a script command go through [`crate::raw`] (bytes checked first). A row
+//! whose function or command is missing says "indisponible" and does nothing.
+
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+
+use yasmani::controls;
+use yasmani::menu::{Event, Menu, Page, Row};
+use yasmani::{Error, Game, Result, Vec3};
+
+use crate::extras::{say, UNAVAILABLE};
+use crate::more::{self, d, names, on, set_on, set_val, spec, val, Def, Show, K, O};
+use crate::raw::{self, F};
+
+// ---- Definitions ---------------------------------------------------------------------------------
+
+/// `(f32)`: wave strength override, handler 0x03E91F70 (one float cell).
+pub const WATER_OVERRIDE_SET_STRENGTH: u64 = 0x4D39_395F_74FB_E457;
+
+pub fn def(o: O) -> Def {
+    use O::*;
+    let t = K::Tog;
+    let a = K::Act;
+    match o {
+        PlayerScale => d("Échelle du joueur (minuscule..géant)", "Taille de ton personnage (affichage ; la collision garde sa taille).", K::Val(spec(20, 300, 10, 100, Show::Hundredth("x"))), &[]),
+        ScaleBurst => d("Rafale minuscule / géant", "Ton personnage rétrécit puis grandit pendant quelques secondes.", a, &[]),
+        BulletTimeScale => d("Vitesse du ralenti en visant", "La vitesse du temps quand tu vises (0,15 à 0,75).", K::Val(spec(15, 75, 5, 30, Show::Hundredth("x"))), &[]),
+        Drunk => d("Mode ivre (titubant)", "Tu titubes, la vue tangue.", t, &[]),
+        DrunkWarp => d("Saut d'ivrogne", "Un petit saut au hasard autour de toi.", a, &[]),
+        WobblyVision => d("Vision vacillante (10 s)", "L'écran tangue pendant 10 secondes.", a, &[]),
+        BirdFlight => d("Vol d'oiseau (maintenir Saut)", "En l'air, maintiens Saut pour monter et planer devant toi.", t, &[]),
+        Grapple => d("Grappin / toile (maintenir G ou LB+RB)", "Vise un point et maintiens G (ou LB+RB) : tu es tiré vers lui.", t, &[]),
+        SuperPunch => d("Super coup de poing", "Les coups de poing projettent les gens au loin.", t, &[]),
+        ZeroGFloat => d("Flottement zéro-G (ragdoll)", "Ton personnage flotte comme en apesanteur.", t, &[]),
+        PlayerLowGravity => d("Gravité du monde sur le joueur", "Tes sauts et tes chutes suivent la gravité du monde choisie.", t, &[]),
+        SubWater => d("Eau et niveau de la mer", "Inonder la ville, vider l'océan.", K::Sub(more::P_WATER), &[]),
+        SeaLevel => d("Niveau de la mer (m)", "Décalage du niveau de la mer, de -50 à +120 m (0 : normal).", K::Val(spec(-50, 120, 1, 0, Show::Int(" m"))), &[]),
+        WaveStrength => d("État de la mer (vagues)", "0 : selon la météo ; 5 agitée, 8 tempête, 12 ouragan.", K::Val(spec(0, 12, 1, 0, Show::Int(""))), &[WATER_OVERRIDE_SET_STRENGTH]),
+        SeaReset => d("Niveau normal de la mer (0 m)", "Remet l'eau à sa hauteur.", a, &[]),
+        FloodAnkle => d("Inondation aux chevilles (+3 m)", "L'eau monte sur les routes basses de la côte.", a, &[]),
+        FloodStreet => d("Rues inondées (+8 m)", "Le centre-ville et les plages sous l'eau.", a, &[]),
+        FloodRoof => d("Inondation des toits (+25 m)", "Les immeubles et les ponts noyés.", a, &[]),
+        FloodAtlantis => d("Atlantide (+60 m)", "Toute la ville sous l'océan.", a, &[]),
+        DrainOcean => d("Vider l'océan (-50 m)", "Le fond de la mer à découvert.", a, &[]),
+        SubGravity => d("Gravité du monde", "Lune, zéro-G, lourde...", K::Sub(more::P_GRAVITY), &[]),
+        WorldGravity => d("Échelle de gravité du monde", "1,00 : Terre. S'applique aux véhicules (et au joueur avec l'option dédiée).", K::Val(spec(0, 300, 5, 100, Show::Hundredth("x"))), &[]),
+        GravZero => d("Zéro-G (0,0)", "", a, &[]),
+        GravMoon => d("Lune (2,45)", "Un quart de la gravité terrestre.", a, &[]),
+        GravLow => d("Faible (5,0)", "", a, &[]),
+        GravEarth => d("Terre (9,8)", "La gravité normale.", a, &[]),
+        GravHeavy => d("Lourde (18,0)", "", a, &[]),
+        GravGlue => d("Super-glu (29,4)", "Trois fois la gravité terrestre.", a, &[]),
+        MoonBurst => d("Rafale de gravité lunaire (15 s)", "Gravité lunaire pendant 15 secondes.", a, &[]),
+        SubVisuals => d("Visuels", "Distance d'affichage (LOD).", K::Sub(more::P_VISUALS), &[]),
+        LodScale => d("Distance d'affichage (LOD)", "1,00 : normal ; jusqu'à 2,50 (les valeurs basses ont fait planter le jeu chez chiev-vi).", K::Val(spec(100, 250, 25, 100, Show::Hundredth("x"))), &[]),
+        VehGravity => d("Gravité du véhicule (m/s²)", "9,8 : normal ; 0 : flotte ; 35 : collé au sol.", K::Val(spec(0, 350, 5, 98, Show::Tenth(""))), &[]),
+        VehGravityReset => d("Remettre la gravité du véhicule", "Celle du monde.", a, &[]),
+        Siren => d("Sirène", "Allume la sirène (véhicules d'urgence).", t, &[]),
+        LightMult => d("Puissance des phares", "1,0 : normal ; jusqu'à 10.", K::Val(spec(5, 100, 5, 10, Show::Tenth("x"))), &[]),
+        SubPlaces => d("Lieux (1 414 lieux nommés)", "Par région et catégorie, ou recherche. Entrée : y aller.", K::Sub(P_PLACES), &[]),
+        PlaceWaypoint => d("Lieux : poser un repère au lieu d'y aller", "Choisir un lieu pose le repère de la carte dessus.", t, &[]),
+        PeakJump => d("Saut du sommet (900 m)", "Te place 900 m plus haut.", a, &[]),
+        _ => d("?", "", a, &[]),
+    }
+}
+
+/// Whether the game functions an option needs are there (the native ones are checked by `more`).
+pub fn ready(g: &Game<'_>, o: O) -> bool {
+    use O::*;
+    let _ = g;
+    match o {
+        SeaLevel | SeaReset | FloodAnkle | FloodStreet | FloodRoof | FloodAtlantis | DrainOcean | SubWater => raw::has(&[F::WaterWalk]),
+        WorldGravity | GravZero | GravMoon | GravLow | GravEarth | GravHeavy | GravGlue | MoonBurst => raw::has(&[F::WorldGravity]),
+        LodScale => raw::has(&[F::LodScale]),
+        VehGravity | VehGravityReset => raw::has(&[F::EngineComp, F::Gravity]),
+        Siren => raw::has(&[F::EngineComp, F::Siren]),
+        LightMult => raw::has(&[F::EngineComp, F::LightMult]),
+        _ => true,
+    }
+}
+
+/// A toggle state read from the game, when there is one.
+pub fn state(_g: &Game<'_>, _o: O) -> Option<bool> {
+    None
+}
+
+// ---- State ---------------------------------------------------------------------------------------
+
+static BURST_UNTIL: AtomicU64 = AtomicU64::new(0);
+static WOBBLE_UNTIL: AtomicU64 = AtomicU64::new(0);
+static MOON_UNTIL: AtomicU64 = AtomicU64::new(0);
+static LAST_FRAME: AtomicU64 = AtomicU64::new(0);
+static STEP_AT: AtomicU64 = AtomicU64::new(0);
+static FX_ON: AtomicBool = AtomicBool::new(false);
+
+const GRAPPLE_KEY: yasmani::Key = yasmani::Key::G;
+
+fn me_h(g: &Game<'_>) -> Result<yasmani::ScriptHandle> {
+    more::me_h(g).ok_or(Error::NotFound)
+}
+
+fn unavailable() -> Error {
+    Error::Refused(UNAVAILABLE)
+}
+
+fn sea(g: &Game<'_>, m: i32) -> Result<()> {
+    if !raw::sea_level(m as f32) {
+        return Err(unavailable());
+    }
+    set_val(O::SeaLevel, m);
+    say(g, &format!("Niveau de la mer : {m:+} m"));
+    Ok(())
+}
+
+fn gravity(g: &Game<'_>, scale: f32, what: &str) -> Result<()> {
+    if !raw::world_gravity(scale) {
+        return Err(unavailable());
+    }
+    set_val(O::WorldGravity, (scale * 100.0) as i32);
+    say(g, &format!("Gravité : {what}"));
+    Ok(())
+}
+
+fn veh_engine(g: &Game<'_>, what: raw::Engine) -> Result<()> {
+    let v = more::veh_h(g)?;
+    if raw::vehicle_engine(g, v, what) {
+        Ok(())
+    } else {
+        Err(unavailable())
+    }
+}
+
+// ---- Behaviour -----------------------------------------------------------------------------------
+
+/// Toggles with their own switch: `Ok(true)` handled here.
+pub fn switch(g: &Game<'_>, o: O, want: bool) -> Result<bool> {
+    match o {
+        O::Siren => {
+            veh_engine(g, raw::Engine::Siren(want))?;
+            set_on(o, want);
+            say(g, &format!("Sirène : {}", if want { "allumée" } else { "éteinte" }));
+            Ok(true)
+        }
+        _ => Ok(false),
+    }
+}
+
+/// Puts back what a toggle changed.
+pub fn release(g: &Game<'_>, o: O) {
+    match o {
+        O::Drunk => {
+            if FX_ON.swap(false, Relaxed) {
+                g.clear_timecycle_modifier();
+            }
+        }
+        O::ZeroGFloat => {
+            if let Ok(me) = g.player() {
+                if let Ok(h) = me.entity().handle() {
+                    more::e_bool(g, more::h::SET_PED_GRAVITY, h, true);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Value rows: `chosen` when Enter was pressed on the row.
+pub fn apply(g: &Game<'_>, o: O, v: i32, chosen: bool) -> Result<()> {
+    match o {
+        O::PlayerScale => {
+            let me = me_h(g)?;
+            if !raw::set_entity_scale(g, me, v as f32 / 100.0) {
+                return Err(unavailable());
+            }
+            if chosen {
+                say(g, &format!("Échelle : {},{:02}x", v / 100, v % 100));
+            }
+        }
+        O::SeaLevel => {
+            if !raw::sea_level(v as f32) {
+                return Err(unavailable());
+            }
+        }
+        O::WorldGravity => {
+            if !raw::world_gravity(v as f32 / 100.0) {
+                return Err(unavailable());
+            }
+        }
+        O::LodScale => {
+            if !raw::lod_scale(v as f32 / 100.0) {
+                return Err(unavailable());
+            }
+        }
+        O::VehGravity => veh_engine(g, raw::Engine::Gravity(v as f32 / 10.0))?,
+        O::LightMult => veh_engine(g, raw::Engine::Lights(v as f32 / 10.0))?,
+        O::WaveStrength => {
+            more::f32_only(g, WATER_OVERRIDE_SET_STRENGTH, v as f32);
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Actions.
+pub fn act(g: &Game<'_>, o: O) -> Result<()> {
+    let now = g.now_ms();
+    match o {
+        O::ScaleBurst => {
+            BURST_UNTIL.store(now + 4000, Relaxed);
+            say(g, "Rafale d'échelle");
+        }
+        O::DrunkWarp => {
+            let me = g.player()?;
+            let p = me.position()?;
+            let ang = more::rand(g, 360) as f32 * core::f32::consts::PI / 180.0;
+            let r = 2.0 + more::rand(g, 40) as f32 / 10.0;
+            more::go(g, p + Vec3::new(libm_cos(ang) * r, libm_sin(ang) * r, 0.5))?;
+        }
+        O::WobblyVision => {
+            WOBBLE_UNTIL.store(now + 10_000, Relaxed);
+            let _ = g.shake_gameplay_camera(0, 2.0);
+            let _ = g.set_timecycle_modifier("Overlay_DroneDesat");
+            FX_ON.store(true, Relaxed);
+        }
+        O::SeaReset => sea(g, 0)?,
+        O::FloodAnkle => sea(g, 3)?,
+        O::FloodStreet => sea(g, 8)?,
+        O::FloodRoof => sea(g, 25)?,
+        O::FloodAtlantis => sea(g, 60)?,
+        O::DrainOcean => sea(g, -50)?,
+        O::GravZero => gravity(g, 0.0, "zéro-G")?,
+        O::GravMoon => gravity(g, 0.25, "Lune")?,
+        O::GravLow => gravity(g, 5.0 / 9.8, "faible")?,
+        O::GravEarth => gravity(g, 1.0, "Terre")?,
+        O::GravHeavy => gravity(g, 18.0 / 9.8, "lourde")?,
+        O::GravGlue => gravity(g, 3.0, "super-glu")?,
+        O::MoonBurst => {
+            gravity(g, 0.25, "Lune (15 s)")?;
+            MOON_UNTIL.store(now + 15_000, Relaxed);
+            if !on(O::PlayerLowGravity) {
+                set_on(O::PlayerLowGravity, true);
+            }
+        }
+        O::VehGravityReset => {
+            veh_engine(g, raw::Engine::GravityWorld)?;
+            set_val(O::VehGravity, 98);
+            say(g, "Gravité du véhicule : celle du monde");
+        }
+        O::PeakJump => {
+            let p = more::here(g)?;
+            more::go(g, p + Vec3::new(0.0, 0.0, 900.0))?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Held toggles, every frame (`frame`) and every 500 ms.
+pub fn hold(g: &Game<'_>, o: O, frame: bool) {
+    if !frame {
+        return;
+    }
+    let _ = o;
+    match o {
+        O::BirdFlight => bird_flight(g),
+        O::Grapple => grapple(g),
+        O::SuperPunch => super_punch(g),
+        O::PlayerLowGravity => low_gravity(g),
+        O::ZeroGFloat => zero_g(g),
+        O::Drunk => drunk(g),
+        _ => {}
+    }
+}
+
+/// Every frame and every 500 ms, whatever is on.
+pub fn tick(g: &Game<'_>, frame: bool) {
+    let now = g.now_ms();
+    if !frame {
+        let w = val(O::WaveStrength);
+        if w > 0 {
+            more::f32_only(g, WATER_OVERRIDE_SET_STRENGTH, w as f32);
+        }
+        if WOBBLE_UNTIL.load(Relaxed) != 0 && now > WOBBLE_UNTIL.load(Relaxed) {
+            WOBBLE_UNTIL.store(0, Relaxed);
+            if !on(O::Drunk) && FX_ON.swap(false, Relaxed) {
+                g.clear_timecycle_modifier();
+            }
+        }
+        if MOON_UNTIL.load(Relaxed) != 0 && now > MOON_UNTIL.load(Relaxed) {
+            MOON_UNTIL.store(0, Relaxed);
+            let _ = raw::world_gravity(1.0);
+            set_val(O::WorldGravity, 100);
+            set_on(O::PlayerLowGravity, false);
+            say(g, "Gravité lunaire terminée");
+        }
+        return;
+    }
+    LAST_FRAME.store(now, Relaxed);
+    // Scale: held every frame (the game puts the matrix back).
+    let burst = BURST_UNTIL.load(Relaxed);
+    let scale = if burst > now {
+        if (burst - now) / 500 % 2 == 0 { 0.4 } else { 2.0 }
+    } else {
+        val(O::PlayerScale) as f32 / 100.0
+    };
+    if (scale - 1.0).abs() > 0.01 {
+        if let Some(me) = more::me_h(g) {
+            raw::set_entity_scale(g, me, scale);
+        }
+    } else if burst != 0 && burst <= now {
+        BURST_UNTIL.store(0, Relaxed);
+    }
+    let lod = val(O::LodScale);
+    if lod != 100 {
+        raw::lod_scale(lod as f32 / 100.0);
+    }
+    crate::lists::tick(g, frame);
+}
+
+fn dt(g: &Game<'_>) -> f32 {
+    let now = g.now_ms();
+    let last = STEP_AT.swap(now, Relaxed);
+    ((now.saturating_sub(last)) as f32 / 1000.0).clamp(0.0, 0.1)
+}
+
+fn bird_flight(g: &Game<'_>) {
+    let Ok(me) = g.player() else { return };
+    if me.vehicle().ok().flatten().is_some() || !controls::pressed(g, controls::JUMP) {
+        let _ = dt(g);
+        return;
+    }
+    let step = dt(g);
+    let (Ok(p), Ok(ahead)) = (me.position(), me.ahead(1.0)) else { return };
+    let fwd = ahead - p;
+    let sprint = controls::pressed(g, controls::SPRINT);
+    let speed = if sprint { 22.0 } else { 12.0 };
+    let _ = me.set_position(p + Vec3::new(fwd.x * speed * step, fwd.y * speed * step, 9.0 * step));
+}
+
+fn grapple(g: &Game<'_>) {
+    let held = controls::key_down(g, GRAPPLE_KEY);
+    if !held {
+        let _ = dt(g);
+        return;
+    }
+    let step = dt(g);
+    let Some((hit, _, _)) = crate::extras::aim_hit(g, 120.0) else { return };
+    let Ok(me) = g.player() else { return };
+    let Ok(p) = me.position() else { return };
+    let d = hit - p;
+    let len = d.length();
+    if len < 2.0 {
+        return;
+    }
+    let _ = me.set_position(p + d * (30.0 * step / len).min(1.0));
+}
+
+fn super_punch(g: &Game<'_>) {
+    if !controls::just_pressed(g, controls::ATTACK) || g.is_aiming() {
+        return;
+    }
+    let Ok(me) = g.player() else { return };
+    if me.vehicle().ok().flatten().is_some() {
+        return;
+    }
+    let (Ok(p), Ok(ahead)) = (me.position(), me.ahead(1.5)) else { return };
+    let Ok(peds) = g.nearby_peds(3.0) else { return };
+    let fwd = ahead - p;
+    for t in peds.iter().filter(|t| t.entity() != me.entity()) {
+        let Ok(tp) = t.position() else { continue };
+        if (tp - ahead).length() > 2.0 {
+            continue;
+        }
+        let e = t.entity();
+        let _ = e.activate_physics();
+        let _ = e.apply_force(yasmani::query::Force::Impulse, fwd * 60.0 + Vec3::new(0.0, 0.0, 18.0), Vec3::new(0.0, 0.0, 0.0), false);
+    }
+}
+
+fn low_gravity(g: &Game<'_>) {
+    let step = dt(g);
+    let s = raw::world_gravity_scale().unwrap_or(val(O::WorldGravity) as f32 / 100.0).clamp(0.0, 3.0);
+    if (s - 1.0).abs() < 0.02 {
+        return;
+    }
+    let Ok(me) = g.player() else { return };
+    if me.vehicle().ok().flatten().is_some() {
+        return;
+    }
+    let Ok(v) = me.velocity() else { return };
+    let Ok(p) = me.position() else { return };
+    if s < 1.0 {
+        // Falling slower: give back part of each frame's drop.
+        if v.z < -0.5 {
+            let _ = me.set_position(p + Vec3::new(0.0, 0.0, -v.z * (1.0 - s) * step));
+        }
+        if controls::just_pressed(g, controls::JUMP) {
+            more::start_lift(g, 6.0 / s.max(0.15).min(1.0));
+        }
+    } else if v.z.abs() > 0.5 {
+        let _ = me.set_position(p + Vec3::new(0.0, 0.0, -(s - 1.0) * 9.8 * step * step * 10.0));
+    }
+}
+
+fn zero_g(g: &Game<'_>) {
+    let Ok(me) = g.player() else { return };
+    if let Ok(h) = me.entity().handle() {
+        more::e_bool(g, more::h::SET_PED_GRAVITY, h, false);
+    }
+    let step = dt(g);
+    if let Ok(p) = me.position() {
+        let t = g.now_ms() as f32 / 1000.0;
+        let _ = me.set_position(p + Vec3::new(0.0, 0.0, libm_sin(t * 1.3) * 0.6 * step + 0.4 * step));
+    }
+}
+
+fn drunk(g: &Game<'_>) {
+    if !FX_ON.swap(true, Relaxed) {
+        let _ = g.set_timecycle_modifier("Overlay_DroneDesat");
+        let _ = g.shake_gameplay_camera(0, 1.0);
+    }
+    let Ok(me) = g.player() else { return };
+    if me.vehicle().ok().flatten().is_some() {
+        return;
+    }
+    let step = dt(g);
+    let t = g.now_ms() as f32 / 1000.0;
+    if let (Ok(p), Ok(ahead)) = (me.position(), me.ahead(1.0)) {
+        let fwd = ahead - p;
+        let side = Vec3::new(-fwd.y, fwd.x, 0.0);
+        let _ = me.set_position(p + side * (libm_sin(t * 2.1) * 0.9 * step));
+    }
+}
+
+fn libm_sin(x: f32) -> f32 {
+    // Range-reduced Taylor series: enough for a sway.
+    let pi = core::f32::consts::PI;
+    let k = (x / (2.0 * pi)) as i32 as f32;
+    let mut x = x - k * 2.0 * pi;
+    if x > pi {
+        x -= 2.0 * pi;
+    } else if x < -pi {
+        x += 2.0 * pi;
+    }
+    let x2 = x * x;
+    x * (1.0 - x2 / 6.0 * (1.0 - x2 / 20.0 * (1.0 - x2 / 42.0 * (1.0 - x2 / 72.0))))
+}
+
+fn libm_cos(x: f32) -> f32 {
+    libm_sin(x + core::f32::consts::FRAC_PI_2)
+}
+
+// ---- Places --------------------------------------------------------------------------------------
+
+pub const P_PLACES: u32 = 200;
+const P_PLACES_ALL: u32 = 201;
+/// Region pages: 210 + region; category pages: 300 + region * 20 + category.
+const P_REGION0: u32 = 210;
+const P_CAT0: u32 = 300;
+
+/// The place indices behind the rows of the place page on screen.
+static SHOWN: more::Shared<Vec<u16>> = more::Shared(core::cell::RefCell::new(Vec::new()));
+
+fn place_rows(filter: impl Fn(usize) -> bool, query: &str) -> Vec<Row> {
+    use crate::places::{PLACES, REGIONS};
+    let q = query.to_lowercase();
+    let mut shown = SHOWN.0.borrow_mut();
+    shown.clear();
+    let mut rows = Vec::new();
+    for (i, p) in PLACES.iter().enumerate() {
+        if !filter(i) || (!q.is_empty() && !p.0.to_lowercase().contains(&q) && !p.1.to_lowercase().contains(&q)) {
+            continue;
+        }
+        shown.push(i as u16);
+        let note = if p.7 { " (à confirmer)" } else { "" };
+        rows.push(Row::action(String::from(p.0)).description(format!("{} · {}{note}", p.1, REGIONS[p.2 as usize])));
+    }
+    rows
+}
+
+/// Builds a page of this module (ids 200..).
+pub fn build(g: &Game<'_>, id: u32) -> Option<Page> {
+    use crate::places::{CATEGORIES, PLACES, REGIONS};
+    let _ = g;
+    match id {
+        P_PLACES => {
+            let mut rows = alloc::vec![Row::submenu("Rechercher tous les lieux").description("Tape un nom ou un quartier.")];
+            for (r, name) in REGIONS.iter().enumerate() {
+                let n = PLACES.iter().filter(|p| p.2 as usize == r).count();
+                rows.push(Row::submenu(*name).detail(format!("{n}")));
+            }
+            Some(Page::new(id, "Lieux", rows))
+        }
+        P_PLACES_ALL => Some(Page::new(id, "Tous les lieux", place_rows(|_| true, "")).with_search()),
+        _ if (P_REGION0..P_REGION0 + 20).contains(&id) => {
+            let r = (id - P_REGION0) as usize;
+            let rows = CATEGORIES
+                .iter()
+                .enumerate()
+                .filter_map(|(c, name)| {
+                    let n = PLACES.iter().filter(|p| p.2 as usize == r && p.3 as usize == c).count();
+                    (n > 0).then(|| Row::submenu(*name).detail(format!("{n}")))
+                })
+                .collect();
+            Some(Page::new(id, *REGIONS.get(r)?, rows))
+        }
+        _ if (P_CAT0..P_CAT0 + 20 * 20).contains(&id) => {
+            let r = ((id - P_CAT0) / 20) as usize;
+            let c = ((id - P_CAT0) % 20) as usize;
+            let rows = place_rows(|i| PLACES[i].2 as usize == r && PLACES[i].3 as usize == c, "");
+            Some(Page::new(id, *CATEGORIES.get(c)?, rows).with_search())
+        }
+        _ => crate::lists::build(g, id),
+    }
+}
+
+fn is_place_list(id: u32) -> bool {
+    id == P_PLACES_ALL || (P_CAT0..P_CAT0 + 400).contains(&id)
+}
+
+/// Handles the events of this module's pages. `Ok(Some(id))`: open page `id`.
+pub fn event(g: &Game<'_>, menu: &mut Menu, ev: &Event) -> Result<Option<Option<u32>>> {
+    use crate::places::{CATEGORIES, PLACES};
+    match ev {
+        Event::Search { page, text } if is_place_list(*page) => {
+            let rows = if *page == P_PLACES_ALL {
+                place_rows(|_| true, text)
+            } else {
+                let r = ((*page - P_CAT0) / 20) as usize;
+                let c = ((*page - P_CAT0) % 20) as usize;
+                place_rows(|i| PLACES[i].2 as usize == r && PLACES[i].3 as usize == c, text)
+            };
+            if let Some(p) = menu.page_mut() {
+                p.set_rows(rows);
+            }
+            Ok(Some(None))
+        }
+        Event::Selected { page: P_PLACES, row } => Ok(Some(Some(if *row == 0 { P_PLACES_ALL } else { P_REGION0 + *row as u32 - 1 }))),
+        Event::Selected { page, row } if (P_REGION0..P_REGION0 + 20).contains(page) => {
+            let r = (*page - P_REGION0) as usize;
+            let cats: Vec<usize> = (0..CATEGORIES.len()).filter(|&c| PLACES.iter().any(|p| p.2 as usize == r && p.3 as usize == c)).collect();
+            Ok(cats.get(*row).map(|&c| Some(P_CAT0 + r as u32 * 20 + c as u32)))
+        }
+        Event::Selected { page, row } if is_place_list(*page) => {
+            let idx = SHOWN.0.borrow().get(*row).copied();
+            if let Some(i) = idx {
+                go_place(g, i as usize)?;
+            }
+            Ok(Some(None))
+        }
+        _ => crate::lists::event(g, menu, ev),
+    }
+}
+
+fn go_place(g: &Game<'_>, i: usize) -> Result<()> {
+    let p = crate::places::PLACES[i];
+    let (x, y, z) = (p.4, p.5, p.6);
+    if on(O::PlaceWaypoint) {
+        if !(raw::set_waypoint(x, y, if z != 0.0 { z } else { 0.0 }) || g.set_waypoint(Vec3::new(x, y, z)).is_ok()) {
+            return Err(unavailable());
+        }
+        say(g, &format!("Repère posé : {}", p.0));
+        return Ok(());
+    }
+    let me = g.player()?;
+    if z == 0.0 && me.vehicle()?.is_none() && g.set_waypoint(Vec3::new(x, y, 0.0)).is_ok() && me.teleport_to_waypoint().is_ok() {
+        say(g, &format!("Téléporté : {}", p.0));
+        return Ok(());
+    }
+    let ground = if z != 0.0 { z } else { raw::ground_height(x, y).map_or(150.0, |h| h + 1.5) };
+    more::go(g, Vec3::new(x, y, ground))?;
+    say(g, &format!("Téléporté : {}", p.0));
+    Ok(())
+}
+
+/// Options shown by name for search and favourites (none of this module's list pages pin).
+pub fn _labels() -> &'static [&'static str] {
+    &[]
+}
+
+pub(crate) fn _unused(_: &[O]) {
+    let _ = names;
+}

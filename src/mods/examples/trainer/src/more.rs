@@ -170,6 +170,18 @@ opts! {
     Sounds, SubKeys, ClearKeys, ClearFavourites, ResetAll, About,
     KbNoclip, KbGod, KbWaypoint, KbRepair, KbClean, KbClearWanted, KbSuperJump, KbTelekinesis, KbSpawnLast,
     KbRagdoll,
+    // ---- Second pass (plus.rs) ----
+    // Player: scale and superpowers.
+    PlayerScale, ScaleBurst, BulletTimeScale, Drunk, DrunkWarp, WobblyVision, BirdFlight, Grapple, SuperPunch, ZeroGFloat,
+    PlayerLowGravity,
+    // World: sea level, gravity, draw distance.
+    SubWater, SeaLevel, WaveStrength, SeaReset, FloodAnkle, FloodStreet, FloodRoof, FloodAtlantis, DrainOcean,
+    SubGravity, WorldGravity, GravZero, GravMoon, GravLow, GravEarth, GravHeavy, GravGlue, MoonBurst,
+    SubVisuals, LodScale,
+    // Vehicle engine component.
+    VehGravity, VehGravityReset, Siren, LightMult,
+    // Teleport: places.
+    SubPlaces, PlaceWaypoint, PeakJump,
 }
 
 const N: usize = ALL.len();
@@ -184,7 +196,7 @@ static VALS: [AtomicI32; N] = [const { AtomicI32::new(i32::MIN) }; N];
 pub fn on(o: O) -> bool {
     ACTIVE[o as usize].load(Relaxed)
 }
-fn set_on(o: O, v: bool) {
+pub(crate) fn set_on(o: O, v: bool) {
     ACTIVE[o as usize].store(v, Relaxed);
 }
 pub fn val(o: O) -> i32 {
@@ -196,7 +208,7 @@ pub fn val(o: O) -> i32 {
         v => v,
     }
 }
-fn set_val(o: O, v: i32) {
+pub(crate) fn set_val(o: O, v: i32) {
     VALS[o as usize].store(v, Relaxed);
 }
 
@@ -227,7 +239,7 @@ pub static LAST_MODEL: AtomicU64 = AtomicU64::new(0);
 pub static LAST_VEHICLE: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
 static RNG: AtomicU64 = AtomicU64::new(0x9E37_79B9_7F4A_7C15);
 
-fn rand(g: &Game<'_>, n: u32) -> u32 {
+pub(crate) fn rand(g: &Game<'_>, n: u32) -> u32 {
     let mut x = RNG.load(Relaxed) ^ g.now_ms();
     x ^= x << 13;
     x ^= x >> 7;
@@ -258,10 +270,10 @@ pub struct Spec {
     pub show: Show,
 }
 
-const fn spec(min: i32, max: i32, step: i32, def: i32, show: Show) -> Spec {
+pub(crate) const fn spec(min: i32, max: i32, step: i32, def: i32, show: Show) -> Spec {
     Spec { min, max, step, def, show }
 }
-const fn names(def: i32, n: &'static [&'static str]) -> Spec {
+pub(crate) const fn names(def: i32, n: &'static [&'static str]) -> Spec {
     Spec { min: 0, max: n.len() as i32 - 1, step: 1, def, show: Show::Names(n) }
 }
 
@@ -280,7 +292,7 @@ pub struct Def {
     pub needs: &'static [u64],
 }
 
-const fn d(label: &'static str, help: &'static str, kind: K, needs: &'static [u64]) -> Def {
+pub(crate) const fn d(label: &'static str, help: &'static str, kind: K, needs: &'static [u64]) -> Def {
     Def { label, help, kind, needs }
 }
 
@@ -564,7 +576,7 @@ pub fn def(o: O) -> Def {
         FreezeClock => d("Mettre l'horloge en pause", "L'heure ne bouge plus.", t, &[]),
         SyncClock => d("Synchroniser avec le système", "L'heure du jeu suit celle de ton PC.", t, &[]),
         DaySpeed => d("Vitesse du cycle journalier", "Durée d'une minute du jeu.", K::Val(names(0, &["Normale", "Lente (15 s/min)", "Rapide (1 s/min)", "Accélérée (150 ms/min)", "Temps réel (60 s/min)"])), &[]),
-        GameSpeed => d("Vitesse du jeu", "Ralenti ou accéléré (1,00 : normal).", K::Val(spec(5, 200, 5, 100, Show::Hundredth("x"))), &[SET_TIME_SCALE]),
+        GameSpeed => d("Vitesse du jeu", "Ralenti ou accéléré (1,00 : normal).", K::Val(spec(5, 300, 5, 100, Show::Hundredth("x"))), &[SET_TIME_SCALE]),
         SlowMo => d("Ralenti", "Tout au ralenti (0,3).", t, &[]),
         BulletTime => d("Ralenti en visant", "Le temps ralentit quand tu vises.", t, &[]),
         FreezeWorld => d("Figer le monde (mode photo)", "Tout s'arrête ; le menu reste utilisable.", t, &[SET_TIME_SCALE]),
@@ -663,10 +675,11 @@ pub fn def(o: O) -> Def {
         KbTelekinesis => d("Télékinésie", "", K::Val(names(0, KEY_NAMES)), &[]),
         KbSpawnLast => d("Réapparaître dernier véhicule", "", K::Val(names(0, KEY_NAMES)), &[]),
         KbRagdoll => d("Chute (ragdoll)", "", K::Val(names(0, KEY_NAMES)), &[]),
+        _ => crate::plus::def(o),
     }
 }
 
-fn label(o: O) -> String {
+pub(crate) fn label(o: O) -> String {
     match o {
         O::Door0 | O::Door1 | O::Door2 | O::Door3 | O::Door4 | O::Door5 => {
             String::from(DOOR_NAMES[o as usize - O::Door0 as usize])
@@ -684,8 +697,8 @@ fn show(s: Spec, v: i32) -> String {
     }
 }
 
-fn available(g: &Game<'_>, o: O) -> bool {
-    def(o).needs.iter().all(|&n| has(g, n))
+pub(crate) fn available(g: &Game<'_>, o: O) -> bool {
+    def(o).needs.iter().all(|&n| has(g, n)) && crate::plus::ready(g, o)
 }
 
 /// The row of option `o`, showing its state.
@@ -705,7 +718,7 @@ pub fn row(g: &Game<'_>, o: O) -> Row {
 }
 
 /// A toggle's state: read from the game where it can be, else what the trainer set.
-fn state(g: &Game<'_>, o: O) -> bool {
+pub(crate) fn state(g: &Game<'_>, o: O) -> bool {
     match o {
         O::Noclip => crate::NOCLIP_ON.load(Relaxed),
         O::Telekinesis => crate::extras::TK_ON.load(Relaxed),
@@ -716,7 +729,7 @@ fn state(g: &Game<'_>, o: O) -> bool {
             let i = o as usize - O::Door0 as usize;
             my_vehicle(g).and_then(|v| v.door_open_ratio(door(i)).ok()).is_some_and(|r| r > 0.1)
         }
-        _ => on(o),
+        _ => crate::plus::state(g, o).unwrap_or_else(|| on(o)),
     }
 }
 
@@ -764,6 +777,9 @@ pub const P_CAMERA: u32 = 127;
 pub const P_FILTERS: u32 = 128;
 pub const P_HUD: u32 = 129;
 pub const P_RADIO: u32 = 130;
+pub const P_WATER: u32 = 131;
+pub const P_GRAVITY: u32 = 132;
+pub const P_VISUALS: u32 = 133;
 
 use O::*;
 
@@ -777,7 +793,10 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
         ]),
         P_WANTED => ("Recherche et police", &[NeverWanted, ClearWanted, WantedLevel, MaxWanted, PoliceIgnore, WantedOff]),
         P_PROOFS => ("Immunités aux dégâts", &[AllProofs, ProofMelee, ProofVehicle, ProofElectric, ProofDrowning]),
-        P_SUPER => ("Super-pouvoirs", &[SuperJump, SuperRun, MoveRate, Noclip, Telekinesis, ForceField, Skyfall, GroundSlam]),
+        P_SUPER => ("Super-pouvoirs et échelle", &[
+            SuperJump, SuperRun, MoveRate, Noclip, Telekinesis, ForceField, Skyfall, GroundSlam, PlayerScale, ScaleBurst,
+            BirdFlight, Grapple, SuperPunch, PlayerLowGravity, ZeroGFloat, Drunk, DrunkWarp, WobblyVision,
+        ]),
         P_ACTIONS => ("Actions du joueur", &[Clean, HandsUp, Cower, StopTasks, Hop, ExtinguishMe, Suicide]),
         P_LOOK => ("Apparence et garde-robe", &[
             SubCharacter, SubSkins, SubAnimals, BecomeNearest, RandomSkin, TakeNearestOutfit, StripNearby, SubOutfits, SaveOutfit,
@@ -786,7 +805,8 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
         crate::VEHICLE => ("Véhicule", &[
             SubDoors, SubLights, SubStunts, SubAutopilot, Wash, AutoRepair, Indestructible, BulletproofTyres, BurstTyres, FixTyres,
             Seatbelt, VehNoGravity, VehInvisible, VehOpacity, StopDead, BoostSpeed, PowerPercent, MaxSpeed, Burnout, Handbrake,
-            HornBoost, Claim, RandomPreset, Tint, EnterNearest, ExtinguishVeh, ExplodeVeh, DeleteVeh,
+            HornBoost, Claim, RandomPreset, Tint, EnterNearest, ExtinguishVeh, ExplodeVeh, DeleteVeh, VehGravity, VehGravityReset,
+            Siren, LightMult,
         ]),
         P_DOORS => ("Portières", &[DoorsOpen, DoorsShut, DoorsBreak, Door0, Door1, Door2, Door3, Door4, Door5]),
         P_LIGHTS => ("Phares et verrouillage", &[Lights, FullBeam, Hazards, InteriorLight, Locks]),
@@ -801,17 +821,21 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
         ]),
         P_TELEPORT => ("Téléportation et repères", &[
             TpWaypoint, ClearWaypoint, Waypoint120, Waypoint500, AutoTpWaypoint, SubSaved, SaveHere, TpCoords, ShowCoords, Step,
-            TpForward, TpUp, TpDown, Sky180, Sky500, Sky800, Sky1200, TpNearestVeh, TpLastVeh, TpSecond, BringSecond,
+            TpForward, TpUp, TpDown, Sky180, Sky500, Sky800, Sky1200, PeakJump, TpNearestVeh, TpLastVeh, TpSecond, BringSecond,
+            SubPlaces, PlaceWaypoint,
         ]),
         P_TIME => ("Heure", &[
             Dawn, Morning, Noon, Afternoon, Dusk, Midnight, Hour, Minute, PlusHour, MinusHour, FreezeClock, SyncClock, DaySpeed,
-            GameSpeed, SlowMo, BulletTime, FreezeWorld,
+            GameSpeed, SlowMo, BulletTime, BulletTimeScale, FreezeWorld,
         ]),
         P_WEATHER => ("Météo", &[SubWeatherTypes, WeatherNatural, WeatherRandom, WeatherCycle, CycleMinutes, Rain, Snow, SnowOn, SnowOff, Lightning]),
         crate::WORLD => ("Monde et population", &[
             Traffic, PedDensity, Parked, NoCops, NoTrains, NoBoats, Flee, SubNearby, ExplosionType, ExplosionAhead, AntiGravity,
-            Meteors, StopFires,
+            Meteors, StopFires, SubWater, SubGravity,
         ]),
+        P_WATER => ("Eau et niveau de la mer", &[SeaLevel, WaveStrength, FloodAnkle, FloodStreet, FloodRoof, FloodAtlantis, DrainOcean, SeaReset]),
+        P_GRAVITY => ("Gravité du monde", &[WorldGravity, GravZero, GravMoon, GravLow, GravEarth, GravHeavy, GravGlue, MoonBurst, PlayerLowGravity, VehGravity, VehGravityReset]),
+        P_VISUALS => ("Visuels", &[LodScale]),
         P_NEARBY => ("PNJ et véhicules proches", &[
             KillPeds, FreezePeds, UnfreezePeds, FreezeVehs, UnfreezeVehs, ExplodeVehs, RepairVehs, LaunchVehs, LaunchPeds, Riot,
             Surrender, ArmPeds, DisarmPeds,
@@ -821,7 +845,7 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
             OrderFollow, OrderAttack, OrderHold, OrderHandsUp, DismissDefenders, DismissAttackers,
         ]),
         crate::extras::MONEY => ("Argent", &[Cash1k, Cash10k, Cash100k, Cash1m]),
-        P_MISC => ("Divers", &[SubCamera, SubFilters, SubHud, SubRadio, Inspect, Look, LogPosition]),
+        P_MISC => ("Divers", &[SubCamera, SubFilters, SubHud, SubVisuals, SubRadio, Inspect, Look, LogPosition]),
         P_CAMERA => ("Caméra", &[FirstPerson, FreeCam, FreeCamSpeed, FreeCamFov, ShakeAmp, StopShake, NoShake]),
         P_FILTERS => ("Filtres d'écran", &[Filter, FilterStrength, NightVision, ClearFx]),
         P_HUD => ("Options HUD", &[HudCoords, HudSpeed, SpeedUnit, HudClock, HudFps, HudCompass]),
@@ -834,7 +858,7 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
 
 /// Pages this module owns entirely (the others get rows appended).
 fn owns(id: u32) -> bool {
-    id >= 100
+    (100..200).contains(&id)
 }
 
 /// Builds one of this module's pages.
@@ -1021,7 +1045,7 @@ fn is_keybind(o: O) -> bool {
     KEYBINDS.iter().any(|(k, _)| *k == o)
 }
 
-fn report(g: &Game<'_>, ok: bool, what: &str) {
+pub(crate) fn report(g: &Game<'_>, ok: bool, what: &str) {
     if ok {
         say(g, what);
     } else {
@@ -1031,57 +1055,57 @@ fn report(g: &Game<'_>, ok: bool, what: &str) {
 
 // ---- Helpers -------------------------------------------------------------------------------------
 
-fn me_h(g: &Game<'_>) -> Option<ScriptHandle> {
+pub(crate) fn me_h(g: &Game<'_>) -> Option<ScriptHandle> {
     g.player().ok()?.entity().handle().ok()
 }
 
-fn my_vehicle<'g>(g: &'g Game<'_>) -> Option<yasmani::Vehicle<'g>> {
+pub(crate) fn my_vehicle<'g>(g: &'g Game<'_>) -> Option<yasmani::Vehicle<'g>> {
     let h = g.player().ok()?.vehicle().ok().flatten()?.entity().handle().ok()?;
     g.vehicle_from_handle(h)
 }
 
-fn veh_h(g: &Game<'_>) -> Result<ScriptHandle> {
+pub(crate) fn veh_h(g: &Game<'_>) -> Result<ScriptHandle> {
     my_vehicle(g).ok_or(Error::Refused("tu n'es pas dans un véhicule"))?.entity().handle()
 }
 
 /// (entity, bool) commands.
-fn e_bool(g: &Game<'_>, hash: u64, e: ScriptHandle, b: bool) -> bool {
+pub(crate) fn e_bool(g: &Game<'_>, hash: u64, e: ScriptHandle, b: bool) -> bool {
     let mut a = Args::new();
     a.handle(e).bool(b);
     call(g, hash, &a, 0).is_some()
 }
 
-fn e_f32(g: &Game<'_>, hash: u64, e: ScriptHandle, f: f32) -> bool {
+pub(crate) fn e_f32(g: &Game<'_>, hash: u64, e: ScriptHandle, f: f32) -> bool {
     let mut a = Args::new();
     a.handle(e).f32(f);
     call(g, hash, &a, 0).is_some()
 }
 
-fn e_i32(g: &Game<'_>, hash: u64, e: ScriptHandle, i: i32) -> bool {
+pub(crate) fn e_i32(g: &Game<'_>, hash: u64, e: ScriptHandle, i: i32) -> bool {
     let mut a = Args::new();
     a.handle(e).i32(i);
     call(g, hash, &a, 0).is_some()
 }
 
-fn e_only(g: &Game<'_>, hash: u64, e: ScriptHandle) -> bool {
+pub(crate) fn e_only(g: &Game<'_>, hash: u64, e: ScriptHandle) -> bool {
     let mut a = Args::new();
     a.handle(e);
     call(g, hash, &a, 0).is_some()
 }
 
-fn flag(g: &Game<'_>, hash: u64, b: bool) -> bool {
+pub(crate) fn flag(g: &Game<'_>, hash: u64, b: bool) -> bool {
     let mut a = Args::new();
     a.bool(b);
     call(g, hash, &a, 0).is_some()
 }
 
-fn f32_only(g: &Game<'_>, hash: u64, f: f32) -> bool {
+pub(crate) fn f32_only(g: &Game<'_>, hash: u64, f: f32) -> bool {
     let mut a = Args::new();
     a.f32(f);
     call(g, hash, &a, 0).is_some()
 }
 
-fn player_index(g: &Game<'_>) -> Option<i32> {
+pub(crate) fn player_index(g: &Game<'_>) -> Option<i32> {
     call(g, h::GET_PLAYER_INDEX, &Args::new(), 1).map(|r| r.i32())
 }
 
@@ -1092,7 +1116,7 @@ fn hands_up(g: &Game<'_>, e: ScriptHandle, ms: i32) -> bool {
 }
 
 /// Moves the player (or the vehicle they drive) to `to`.
-fn go(g: &Game<'_>, to: Vec3) -> Result<()> {
+pub(crate) fn go(g: &Game<'_>, to: Vec3) -> Result<()> {
     let me = g.player()?;
     match me.vehicle()? {
         Some(v) => v.set_position(to),
@@ -1100,11 +1124,11 @@ fn go(g: &Game<'_>, to: Vec3) -> Result<()> {
     }
 }
 
-fn here(g: &Game<'_>) -> Result<Vec3> {
+pub(crate) fn here(g: &Game<'_>) -> Result<Vec3> {
     g.player()?.position()
 }
 
-fn vel_add(e: &yasmani::Entity<'_>, add: Vec3) -> Result<()> {
+pub(crate) fn vel_add(e: &yasmani::Entity<'_>, add: Vec3) -> Result<()> {
     let v = e.velocity().unwrap_or(Vec3::new(0.0, 0.0, 0.0));
     e.set_velocity(v + add)
 }
@@ -1175,6 +1199,9 @@ pub fn switch(g: &Game<'_>, o: O, want: bool) -> Result<()> {
             return Ok(());
         }
         _ => {}
+    }
+    if crate::plus::switch(g, o, want)? {
+        return Ok(());
     }
     set_on(o, want);
     if o == O::SpawnInside {
@@ -1365,7 +1392,7 @@ fn release(g: &Game<'_>, o: O) {
         O::Burnout | O::KeepHealth | O::SuperJump | O::ForceField | O::FocusInfinite | O::AutoWalk | O::AutoRepair
         | O::HornBoost | O::CarJump | O::KeepAmmoFull | O::PerfectAim | O::AutoTpWaypoint | O::SyncClock | O::WeatherCycle
         | O::Flee | O::Meteors | O::Riot | O::NoShake | O::SpawnInside | O::SpawnInvincible | O::DeletePrevious | O::SubSaved => {}
-        _ => {}
+        _ => crate::plus::release(g, o),
     }
 }
 
@@ -1416,7 +1443,7 @@ fn hold(g: &Game<'_>, o: O, frame: bool) {
             O::BulletTime => {
                 let aiming = g.is_aiming();
                 if aiming && !BULLET_SLOWED.load(Relaxed) {
-                    if g.set_slow_motion(Some(0.3)).is_ok() {
+                    if g.set_slow_motion(Some(val(O::BulletTimeScale) as f32 / 100.0)).is_ok() {
                         BULLET_SLOWED.store(true, Relaxed);
                     }
                 } else if !aiming && BULLET_SLOWED.swap(false, Relaxed) {
@@ -1731,7 +1758,7 @@ fn launch_step(g: &Game<'_>, me: &yasmani::Player<'_>, now: u64, v: f32) {
 }
 
 /// A rise of `speed` m/s that the frame tick carries out (super jump, hop, skyfall).
-fn start_lift(g: &Game<'_>, speed: f32) {
+pub(crate) fn start_lift(g: &Game<'_>, speed: f32) {
     LIFT.store(speed.to_bits(), Relaxed);
     LIFT_AT.store(g.now_ms(), Relaxed);
 }
@@ -1898,6 +1925,8 @@ fn apply(g: &Game<'_>, o: O, v: i32, chosen: bool) -> Result<()> {
             _ => g.set_minute_length(60_000)?,
         },
         O::GameSpeed => {
+            // Above 1 the game must take the largest scale (chiev-vi / Menyoo's max mode).
+            crate::raw::time_scale_max_mode(v > 100);
             f32_only(g, h::SET_TIME_SCALE, v as f32 / 100.0);
         }
         O::Rain => g.set_rain_level((v > 0).then_some(v as f32 / 10.0))?,
@@ -1920,7 +1949,7 @@ fn apply(g: &Game<'_>, o: O, v: i32, chosen: bool) -> Result<()> {
                 g.set_timecycle_modifier_strength(val(O::FilterStrength) as f32 / 10.0)?;
             }
         }
-        _ => {}
+        _ => crate::plus::apply(g, o, v, chosen)?,
     }
     Ok(())
 }
@@ -2496,7 +2525,7 @@ pub fn act(g: &Game<'_>, o: O) -> Result<()> {
             let _ = me.activate_physics();
             me.apply_force(yasmani::query::Force::Impulse, Vec3::new(0.0, 0.0, 6.0) + (me.ahead(1.0)? - me.position()?) * 4.0, Vec3::new(0.0, 0.0, 0.5), false)?;
         }
-        _ => {}
+        _ => crate::plus::act(g, o)?,
     }
     Ok(())
 }
@@ -2708,8 +2737,10 @@ pub fn tick(g: &Game<'_>, frame: bool) {
     for &o in ALL {
         if on(o) {
             hold(g, o, frame);
+            crate::plus::hold(g, o, frame);
         }
     }
+    crate::plus::tick(g, frame);
     if !frame {
         hud(g);
         return;
