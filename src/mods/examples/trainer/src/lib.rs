@@ -45,6 +45,8 @@
 extern crate alloc;
 
 mod extras;
+mod more;
+mod ped_names;
 mod preset_names;
 mod spooner;
 
@@ -119,22 +121,20 @@ fn register(m: &mut Mod) {
     // Unloading (the menu's "Unload Yasmani"): put back what the trainer changed; Yasmani itself stops
     // the timers (noclip, No NPCs) and closes the menu.
     m.on_unload(|g| {
+        more::on_unload(g);
         extras::on_unload(g);
         let _ = g.set_traffic_density(None);
         let _ = g.set_parked_vehicle_density(None);
         if g.player_model_changed() {
             let _ = g.restore_player_model();
         }
-        if NOCLIP_ON.swap(false, core::sync::atomic::Ordering::Relaxed) {
-            if let Ok(me) = g.player() {
-                let _ = me.set_invincible(false);
-                let _ = me.set_can_ragdoll(true);
-                let _ = me.set_velocity(Vec3::new(0.0, 0.0, 0.0));
-            }
+        if NOCLIP_ON.load(Relaxed) {
+            let _ = set_noclip(g, false);
         }
         Ok(())
     });
     m.on_start(|g| {
+        more::start(g);
         let _ = learn_outfits(g);
         g.every(5000, |g| {
             let _ = learn_outfits(g);
@@ -209,7 +209,7 @@ fn register(m: &mut Mod) {
 }
 
 /// "What am I looking at": what lies straight ahead of the player, up to 60 m, shown on screen.
-fn look(g: &Game<'_>) -> Result<()> {
+pub(crate) fn look(g: &Game<'_>) -> Result<()> {
     let me = g.player()?;
     let eye = me.position()? + yasmani::Vec3::new(0.0, 0.0, 0.6);
     let ahead = me.ahead(60.0)? + yasmani::Vec3::new(0.0, 0.0, 0.6);
@@ -229,7 +229,7 @@ fn look(g: &Game<'_>) -> Result<()> {
 
 /// Logs what is around the player: pool use, and the nearest people, vehicles and objects with
 /// their model, distance, speed and health. Shows the nearest vehicle on screen.
-fn inspect(g: &Game<'_>) -> Result<()> {
+pub(crate) fn inspect(g: &Game<'_>) -> Result<()> {
     for s in g.pool_stats() {
         yasmani::log!("inspect: {:?} pool {}/{}", s.kind, s.count, s.capacity);
     }
@@ -263,50 +263,82 @@ fn inspect(g: &Game<'_>) -> Result<()> {
 /// Spawns `model` ahead of the player and seats them in it. A model that isn't in memory yet makes
 /// `spawn_vehicle` request it and return `ModelStreaming`, which makes Yasmani run the action (or
 /// timer step) again until the model is in.
-fn spawn(g: &Game<'_>, model: Model) -> Result<()> {
+pub(crate) fn spawn(g: &Game<'_>, model: Model) -> Result<()> {
+    use more::{on, O};
     let me = g.player()?;
-    if me.vehicle()?.is_some() {
+    let inside = on(O::SpawnInside);
+    if inside && me.vehicle()?.is_some() {
         return Err(Error::Refused("already in a vehicle"));
     }
+    if on(O::DeletePrevious) {
+        let h = yasmani::ScriptHandle([more::LAST_VEHICLE[0].load(Relaxed), more::LAST_VEHICLE[1].load(Relaxed)]);
+        if let Some(old) = g.vehicle_from_handle(h) {
+            if me.vehicle()?.map(|v| v.entity()) != Some(old.entity()) {
+                let _ = old.entity().delete();
+            }
+        }
+    }
     let car = g.spawn_vehicle(model, me.ahead(SPAWN_DISTANCE_M)?, me.heading()?)?;
-    me.enter(&car)
+    more::LAST_MODEL.store(model.hash(), Relaxed);
+    if let Ok(h) = car.entity().handle() {
+        more::LAST_VEHICLE[0].store(h.0[0], Relaxed);
+        more::LAST_VEHICLE[1].store(h.0[1], Relaxed);
+    }
+    if on(O::SpawnInvincible) {
+        let _ = car.set_invincible(true);
+    }
+    if inside {
+        me.enter(&car)
+    } else {
+        Ok(())
+    }
 }
 
 // Menu pages, and the rows of the fixed pages.
 pub(crate) const MAIN: u32 = 0;
-const SPAWN: u32 = 1;
+pub(crate) const SPAWN: u32 = 1;
 pub(crate) const PLAYER: u32 = 2;
 pub(crate) const VEHICLE: u32 = 3;
-const WEAPONS: u32 = 4;
-const WORLD: u32 = 5;
-const WEATHER: u32 = 6;
-const MAIN_WEAPONS: usize = 3;
-const MAIN_WORLD: usize = 4;
-const MAIN_UNLOAD: usize = 8;
-/// Whether noclip is on (for the unload hook, which can't reach the menu's state).
-static NOCLIP_ON: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
-const WORLD_TELEPORT: usize = 0;
-/// World rows 1..=4: these times of day.
-const TIMES: [(&str, u32); 4] = [("Morning", 8), ("Noon", 12), ("Evening", 19), ("Night", 0)];
-const WORLD_FREEZE: usize = 5;
-const WORLD_WEATHER: usize = 6;
-const WORLD_SLOW: usize = 7;
-const WORLD_CLEAR: usize = 8;
-const WORLD_SKIP_MISSION: usize = 9;
-const WORLD_SKIP_CHECKPOINT: usize = 10;
-const WORLD_SKIP_CUTSCENE: usize = 11;
-const WORLD_NO_NPCS: usize = 12;
-/// The slow-motion scale.
-const SLOW: f32 = 0.3;
+pub(crate) const WEAPONS: u32 = 4;
+pub(crate) const WORLD: u32 = 5;
+pub(crate) const WEATHER: u32 = 6;
+use core::sync::atomic::Ordering::Relaxed;
+/// Whether noclip is on (run every frame by `more::tick`).
+pub(crate) static NOCLIP_ON: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+/// Invincible / can-ragdoll as they were before noclip (bit 0 valid, bit 1 invincible, bit 2 ragdoll).
+static NOCLIP_RESTORE: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+static NOCLIP_LAST: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+const WORLD_CLEAR: usize = 0;
+const WORLD_SKIP_MISSION: usize = 1;
+const WORLD_SKIP_CHECKPOINT: usize = 2;
+const WORLD_SKIP_CUTSCENE: usize = 3;
+const WORLD_NO_NPCS: usize = 4;
 /// The radius "Clear area" clears, in metres.
 const CLEAR_RADIUS: f32 = 60.0;
 /// "No NPCs" clears this far: everything the game has loaded around the player.
 const NO_NPCS_RADIUS: f32 = 500.0;
 /// Rounds given with a weapon from the menu.
 const MENU_AMMO: u32 = 250;
-const MAIN_SPAWN: usize = 0;
-const MAIN_PLAYER: usize = 1;
-const MAIN_VEHICLE: usize = 2;
+/// The main page: Menyoo's sections, each a page id (`None`: unload).
+const MAIN_ROWS: [(&str, &str, Option<u32>); 17] = [
+    ("Favoris", "Les options épinglées (Tab ou Y sur une ligne pour l'épingler).", Some(more::P_FAV)),
+    ("Recherche globale du menu", "Tape pour trouver une option dans tout le menu.", Some(more::P_SEARCH)),
+    ("Options du joueur", "Santé, invincibilité, recherche, immunités, super-pouvoirs, no-clip, 1re personne.", Some(PLAYER)),
+    ("Apparence, garde-robe et corps", "Personnages, jouer n'importe quel PNJ ou animal, tenues, vêtements.", Some(more::P_LOOK)),
+    ("Options de véhicules", "Réparer, invincible, nitro, préréglages, portières, phares, cascades, pilote auto.", Some(VEHICLE)),
+    ("Générateur de véhicules", "Tous les véhicules du jeu, et les réglages de création.", Some(more::P_SPAWNER)),
+    ("Options d'armes", "Donner des armes, armes spéciales, kits, munitions.", Some(more::P_WEAPONS)),
+    ("Téléportation et repères", "Repère, coordonnées, lieux sauvegardés, chute libre.", Some(more::P_TELEPORT)),
+    ("Options météo", "Types de météo, pluie, neige, éclairs, cycle.", Some(more::P_WEATHER)),
+    ("Options d'heure", "Heure, pause, vitesse du jour et du jeu, ralenti.", Some(more::P_TIME)),
+    ("Monde et population", "Missions, cinématiques, trafic, PNJ, explosions.", Some(WORLD)),
+    ("PNJ, escouade et IA", "Gardes du corps, attaquants, ordres, générateur de PNJ.", Some(more::P_PEDS)),
+    ("Éditeur d'objets", "Place des objets, déplace-les et tourne-les sur 6 axes, supprime-les.", Some(spooner::SPOONER)),
+    ("Argent et banque", "Soldes du portefeuille, de la banque et de la planque ; ajouter de l'argent.", Some(extras::MONEY)),
+    ("Options diverses", "Caméra, filtres d'écran, HUD, radio, inspecteur.", Some(more::P_MISC)),
+    ("Paramètres", "Sons du menu, raccourcis, favoris.", Some(more::P_SETTINGS)),
+    ("Décharger Yasmani", "Désactive tout et arrête le trainer. Relance Yasmani.exe pour charger une nouvelle version.", None),
+];
 const VEHICLE_REPAIR: usize = 0;
 const VEHICLE_FLIP: usize = 1;
 const VEHICLE_BOOST: usize = 2;
@@ -315,8 +347,6 @@ const VEHICLE_ENGINE: usize = 4;
 const VEHICLE_POWER: usize = 5;
 /// The power change "More power" applies, in percent.
 const POWER_PERCENT: f32 = 50.0;
-/// The speed "Boost" sends the vehicle forward at, in m/s (about 180 km/h).
-const BOOST_SPEED: f32 = 50.0;
 const PLAYER_HEAL: usize = 0;
 const PLAYER_INVINCIBLE: usize = 1;
 const PLAYER_AMMO: usize = 2;
@@ -331,10 +361,17 @@ const PLAYER_CHARACTER: usize = 10;
 const PLAYER_RELATIONSHIP: usize = 11;
 const PLAYER_CRIMINAL: usize = 12;
 const PLAYER_NOCLIP: usize = 13;
+/// Pages the global search looks through, and which can hold favourites.
+const SEARCHABLE: [u32; 31] = [
+    MAIN, PLAYER, more::P_WANTED, more::P_PROOFS, more::P_SUPER, more::P_ACTIONS, more::P_LOOK, VEHICLE, more::P_DOORS,
+    more::P_LIGHTS, more::P_STUNTS, more::P_AUTOPILOT, more::P_SPAWNER, more::P_WEAPONS, extras::GUNS, more::P_TELEPORT,
+    more::P_WEATHER, more::P_TIME, WORLD, more::P_NEARBY, more::P_PEDS, spooner::SPOONER, extras::MONEY, more::P_MISC,
+    more::P_CAMERA, more::P_FILTERS, more::P_HUD, more::P_RADIO, more::P_SETTINGS, more::P_KEYS, CHARACTER,
+];
 /// Noclip speeds, m/s: normal and while sprint is held.
 const NOCLIP_SPEED: f32 = 10.0;
 const NOCLIP_FAST: f32 = 40.0;
-const CHARACTER: u32 = 7;
+pub(crate) const CHARACTER: u32 = 7;
 const RELATIONSHIP: u32 = 8;
 const CRIMINAL: u32 = 9;
 const CLOTHES: u32 = 10;
@@ -373,10 +410,10 @@ struct TrainerMenu {
     fixed_criminal: Option<CriminalStatus>,
     /// Periodic re-apply task while `fixed_criminal` is set.
     criminal_task: Option<TaskId>,
-    /// The noclip mover while noclip is on.
-    noclip_task: Option<TaskId>,
-    /// Invincible and can-ragdoll as they were before noclip.
-    noclip_restore: Option<(bool, bool)>,
+    /// The rows of the search results: the page and label each came from.
+    found: Vec<(u32, String)>,
+    /// The rows of the favourites page: the page and label each came from.
+    favs: Vec<(u32, String)>,
     /// What the player wore before clothes were first taken off ("Put clothes back").
     clothes_before: Option<yasmani::appearance::Outfit>,
     /// The clothing items on the Clothes page, in row order.
@@ -397,7 +434,7 @@ fn outfit_key(model: Model) -> String {
     alloc::format!("outfit.{:016x}", model.hash())
 }
 
-fn item_list(items: &[yasmani::appearance::Item]) -> String {
+pub(crate) fn item_list(items: &[yasmani::appearance::Item]) -> String {
     items.iter().map(|i| alloc::format!("{:08x}:{}", i.hash, i.variant)).collect::<Vec<_>>().join(",")
 }
 
@@ -510,7 +547,7 @@ fn saved_person(g: &Game<'_>, n: usize) -> Option<(Model, String)> {
 
 /// Dresses the player in `list` (an outfit as saved): when they wear nothing of their own, or
 /// always with `force` (a saved person's exact look).
-fn dress(g: &Game<'_>, name: &str, list: Option<String>, force: bool) -> Result<()> {
+pub(crate) fn dress(g: &Game<'_>, name: &str, list: Option<String>, force: bool) -> Result<()> {
     let name: String = name.into();
     let me = g.player()?;
     let own = match yasmani::appearance::Outfit::of(g, &*me) {
@@ -547,6 +584,38 @@ fn dress(g: &Game<'_>, name: &str, list: Option<String>, force: bool) -> Result<
 
 /// One noclip move: the player flies where the gameplay camera looks, by the left stick, through
 /// anything, with gravity cancelled.
+/// Noclip on or off (menu row and hotkey).
+pub(crate) fn set_noclip(g: &Game<'_>, on: bool) -> Result<()> {
+    let me = g.player()?;
+    if on {
+        if NOCLIP_RESTORE.load(Relaxed) & 1 == 0 {
+            let bits = 1 | (me.is_invincible()? as u8) << 1 | (me.can_ragdoll()? as u8) << 2;
+            NOCLIP_RESTORE.store(bits, Relaxed);
+        }
+        me.set_invincible(true)?;
+        me.set_can_ragdoll(false)?;
+        NOCLIP_LAST.store(g.now_ms(), Relaxed);
+        NOCLIP_ON.store(true, Relaxed);
+    } else {
+        NOCLIP_ON.store(false, Relaxed);
+        let bits = NOCLIP_RESTORE.swap(0, Relaxed);
+        if bits & 1 != 0 {
+            me.set_invincible(bits & 2 != 0)?;
+            me.set_can_ragdoll(bits & 4 != 0)?;
+        }
+        let _ = me.set_velocity(Vec3::new(0.0, 0.0, 0.0));
+    }
+    say(g, &alloc::format!("No-clip : {}", if on { "activé" } else { "désactivé" }));
+    Ok(())
+}
+
+/// One noclip frame.
+pub(crate) fn noclip_tick(g: &Game<'_>) {
+    let mut last = NOCLIP_LAST.load(Relaxed);
+    let _ = noclip_step(g, &mut last);
+    NOCLIP_LAST.store(last, Relaxed);
+}
+
 fn noclip_step(g: &Game<'_>, last: &mut u64) -> Result<()> {
     use yasmani::controls;
     let now = g.now_ms();
@@ -586,7 +655,7 @@ const ITEM_KIND_HAIR: u32 = 0xB9B4_0A57;
 
 /// The clothing the ped wears: the worn items the game defines as items (with a name), except
 /// hair. Head and body are worn items too but aren't item definitions, so they're left out.
-fn worn_clothes(g: &Game<'_>, ped: &yasmani::Ped<'_>) -> Result<Vec<(u32, String)>> {
+pub(crate) fn worn_clothes(g: &Game<'_>, ped: &yasmani::Ped<'_>) -> Result<Vec<(u32, String)>> {
     let o = yasmani::appearance::Outfit::of(g, ped)?;
     let items = o.items(g);
     o.release(g);
@@ -642,26 +711,26 @@ impl TrainerMenu {
         };
         Ok(Page::new(
             PLAYER,
-            "Player",
+            "Options du joueur",
             alloc::vec![
-                Row::action("Heal").description("Full health; gets you up if you're down."),
-                Row::toggle("Invincible", me.is_invincible()?).description("You take no damage from anything."),
-                Row::toggle("Infinite ammo", me.has_infinite_ammo()).description("No reloading, and ammo never runs out."),
-                Row::toggle("Infinite stamina", me.has_infinite_stamina()?).description("Sprint and swim without tiring."),
-                Row::toggle("Fast run", me.run_speed() > 1.0).description("Sprint half again as fast."),
-                Row::toggle("Bulletproof", me.is_proof(DamageType::BULLET)?).description("Guns don't hurt you."),
-                Row::toggle("Fireproof", me.is_proof(DamageType::FIRE)?).description("Fire doesn't hurt you."),
-                Row::toggle("Explosion-proof", me.is_proof(DamageType::EXPLOSION)?).description("Explosions don't hurt you."),
-                Row::toggle("No fall damage", me.is_proof(DamageType::FALL)?).description("Falls don't hurt you."),
-                Row::toggle("No ragdoll", !me.can_ragdoll()?).description("You stay on your feet when hit."),
-                Row::submenu("Character").description(if g.player_model_changed() { "Playing as someone else." } else { "Play as another character." }),
-                Row::submenu("Relationship status").description(rel_desc),
-                Row::submenu("Criminal status").description(crim_desc),
-                Row::toggle("Noclip", self.noclip_task.is_some())
-                    .description("Fly through walls where the camera looks. Sprint: faster. Jump: up. Crouch: down."),
+                Row::action("Soigner").description("Santé pleine ; te relève si tu es à terre."),
+                Row::toggle("Invincibilité", me.is_invincible()?).description("Tu ne subis aucun dégât."),
+                Row::toggle("Munitions infinies", me.has_infinite_ammo()).description("Plus de rechargement, les munitions ne s'épuisent jamais."),
+                Row::toggle("Endurance infinie", me.has_infinite_stamina()?).description("Sprinte et nage sans te fatiguer."),
+                Row::toggle("Course rapide", me.run_speed() > 1.0).description("Sprint 1,5 fois plus rapide."),
+                Row::toggle("Pare-balles", me.is_proof(DamageType::BULLET)?).description("Les armes à feu ne te blessent pas."),
+                Row::toggle("Ignifugé", me.is_proof(DamageType::FIRE)?).description("Le feu ne te blesse pas."),
+                Row::toggle("Anti-explosion", me.is_proof(DamageType::EXPLOSION)?).description("Les explosions ne te blessent pas."),
+                Row::toggle("Sans dégâts de chute", me.is_proof(DamageType::FALL)?).description("Les chutes ne te blessent pas."),
+                Row::toggle("Sans ragdoll (anti-chute)", !me.can_ragdoll()?).description("Tu restes debout quand on te frappe."),
+                Row::submenu("Personnage").description(if g.player_model_changed() { "Tu joues quelqu'un d'autre." } else { "Jouer un autre personnage." }),
+                Row::submenu("Statut de relation").description(rel_desc),
+                Row::submenu("Profil criminel").description(crim_desc),
+                Row::toggle("No-clip", NOCLIP_ON.load(Relaxed))
+                    .description("Vole à travers les murs vers où regarde la caméra. Sprint : plus vite. Saut : monter. Accroupi : descendre."),
             ]
             .into_iter()
-            .chain(self.extras.player_rows(g))
+            .chain(more::extra_rows(g, PLAYER))
             .collect(),
         ))
     }
@@ -712,17 +781,18 @@ impl TrainerMenu {
         let power = with_vehicle(g, |v| v.power_percent()).unwrap_or(0.0) > 0.0;
         Page::new(
             VEHICLE,
-            "Vehicle",
+            "Options de véhicules",
             alloc::vec![
-                Row::action("Repair & clean").description("Fixes the vehicle you're in."),
-                Row::action("Flip upright").description("Puts it back on its wheels."),
-                Row::action("Boost").description("Shoots it forward."),
-                Row::toggle("Invincible vehicle", invincible).description("The vehicle you're in takes no damage."),
-                Row::toggle("Engine", engine).description("Starts or stops the engine; a stopped engine stays off."),
-                Row::toggle("More power", power).description("Half again the top speed and pull."),
+                Row::action("Réparer le véhicule").description("Répare le véhicule où tu es."),
+                Row::action("Remettre sur ses roues").description("Retourne le véhicule."),
+                Row::action("Boost").description("Le propulse en avant (vitesse réglable plus bas)."),
+                Row::toggle("Véhicule invincible", invincible).description("Le véhicule ne subit aucun dégât."),
+                Row::toggle("Moteur", engine).description("Démarre ou coupe le moteur ; coupé, il reste coupé."),
+                Row::toggle("Plus de puissance", power).description("+50 % de vitesse de pointe et de reprise."),
             ]
             .into_iter()
             .chain(self.extras.vehicle_rows(g))
+            .chain(more::extra_rows(g, VEHICLE))
             .collect(),
         )
     }
@@ -772,100 +842,312 @@ impl TrainerMenu {
 impl TrainerMenu {
     /// The world page, showing what is on now.
     fn world_page(&self, g: &Game<'_>) -> Page {
-        let (h, m) = g.clock();
-        let mut rows = alloc::vec![Row::action("Teleport to waypoint").description("Takes you to the waypoint on your map.")];
-        for (name, hour) in TIMES {
-            rows.push(Row::action(name).detail(alloc::format!("{hour}:00")));
-        }
-        rows.push(Row::toggle("Freeze time", g.is_clock_frozen()).description(alloc::format!("Now {h}:{m:02}.")));
-        rows.push(Row::submenu("Weather"));
-        rows.push(Row::toggle("Slow motion", g.slow_motion().is_some()));
-        rows.push(Row::action("Clear area").description("Removes the traffic and people around you."));
-        rows.push(Row::action("Skip mission").description("Passes and skips the current story mission."));
+        let mut rows = alloc::vec![Row::action("Nettoyer la zone").description("Retire le trafic et les gens autour de toi.")];
+        rows.push(Row::action("Passer la mission").description("Réussit et passe la mission en cours."));
         rows.push(
-            Row::toggle("Skip checkpoint on fail", self.skip_checkpoint)
-                .description("Always show Skip Checkpoint (X) on the mission fail screen."),
+            Row::toggle("Passer le checkpoint en cas d'échec", self.skip_checkpoint)
+                .description("Propose toujours « Passer le checkpoint » (X) sur l'écran d'échec."),
         );
-        rows.push(Row::action("Skip cutscene").description("Skips the current cutscene."));
+        rows.push(Row::action("Passer la cinématique").description("Passe la cinématique en cours."));
         rows.push(
-            Row::toggle("No NPCs", self.no_npcs)
-                .description("No traffic, no parked cars, and the people around you keep being removed."),
+            Row::toggle("Sans PNJ (ville fantôme)", self.no_npcs)
+                .description("Plus de trafic ni de voitures garées ; les gens autour disparaissent sans cesse."),
         );
-        Page::new(WORLD, "World", rows)
+        rows.extend(more::extra_rows(g, WORLD));
+        Page::new(WORLD, "Monde et population", rows)
     }
-}
 
-impl MenuHandler for TrainerMenu {
-    fn open(&mut self, _g: &Game<'_>) -> Result<Page> {
-        Ok(Page::new(
+    /// The weather types page.
+    fn weather_page(&mut self, g: &Game<'_>) -> Page {
+        // The named types: the rest are the game's regional and scripted variants.
+        let types: alloc::vec::Vec<_> = g.weather_types().into_iter().filter(|&(_, name)| !name.is_empty()).collect();
+        let held = g.held_weather();
+        self.weathers = types.iter().map(|&(h, _)| h).collect();
+        let mut rows = alloc::vec![Row::action("Naturelle").description("La météo change seule.")];
+        rows.extend(types.iter().map(|&(h, name)| {
+            let label = if name.is_empty() { alloc::format!("{h:#010x}") } else { name.into() };
+            Row::action(label).detail(if held == Some(h) { "actuelle" } else { "" })
+        }));
+        Page::new(WEATHER, "Types de météo", rows)
+    }
+
+    /// The weapons the player can take.
+    fn weapons_page(&mut self, g: &Game<'_>) -> Result<Page> {
+        let me = g.player()?;
+        let available: Vec<WeaponModel> = g
+            .weapons()
+            .into_iter()
+            .filter(|w| me.can_take_weapon(w.weapon).unwrap_or(false) || me.has_weapon(w.weapon).unwrap_or(false))
+            .collect();
+        self.weapons = available.iter().map(|w| w.weapon).collect();
+        let rows = available.iter().map(|w| Row::action(w.label()).detail(w.group.clone())).collect();
+        Ok(Page::new(WEAPONS, "Donner une arme", rows))
+    }
+
+    fn main_page() -> Page {
+        Page::new(
             MAIN,
             "Yasmani",
-            alloc::vec![
-                Row::submenu("Spawn vehicle").description("Pick a vehicle to spawn next to you."),
-                Row::submenu("Player").description("Health, invincibility, ammo, stamina, speed, proofs, character."),
-                Row::submenu("Vehicle").description("Repair, flip, boost, invincibility."),
-                Row::submenu("Weapons").description("Pick a weapon to carry."),
-                Row::submenu("World").description("Waypoint teleport, time, weather, slow motion."),
-            ]
-            .into_iter()
-            .chain(extras::Extras::main_rows())
-            .chain([Row::action("Unload Yasmani")
-                .description("Switches everything off and stops the trainer. Run Yasmani.exe again to load a new version.")])
-            .collect(),
-        ))
+            MAIN_ROWS
+                .iter()
+                .map(|&(l, d, p)| if p.is_some() { Row::submenu(l).description(d) } else { Row::action(l).description(d) })
+                .collect(),
+        )
     }
 
-    fn event(&mut self, g: &Game<'_>, menu: &mut Menu, event: Event) -> Result<()> {
-        if self.extras.event(g, menu, &event)? {
-            return Ok(());
-        }
-        let on_off = |on: bool| if on { "on" } else { "off" };
-        match event {
-            Event::Selected { page: MAIN, row: MAIN_SPAWN } => {
+    /// Builds any page by id (submenus, favourites and search use it).
+    fn build(&mut self, g: &Game<'_>, id: u32) -> Option<Page> {
+        Some(match id {
+            MAIN => Self::main_page(),
+            PLAYER => self.player_page(g).ok()?,
+            VEHICLE => self.vehicle_page(g),
+            WORLD => self.world_page(g),
+            WEATHER => self.weather_page(g),
+            WEAPONS => self.weapons_page(g).ok()?,
+            SPAWN => {
                 if self.vehicles.is_empty() {
                     self.vehicles = g.vehicle_models();
                 }
                 let rows = self.list("");
-                menu.push(Page::new(SPAWN, "Spawn vehicle", rows).with_search());
+                Page::new(SPAWN, "Tous les véhicules", rows).with_search()
             }
-            Event::Selected { page: MAIN, row: MAIN_PLAYER } => menu.push(self.player_page(g)?),
-            Event::Selected { page: MAIN, row: MAIN_VEHICLE } => menu.push(self.vehicle_page(g)),
-            Event::Selected { page: MAIN, row: MAIN_WEAPONS } => {
-                let me = g.player()?;
-                let available: Vec<WeaponModel> = g
-                    .weapons()
-                    .into_iter()
-                    .filter(|w| me.can_take_weapon(w.weapon).unwrap_or(false) || me.has_weapon(w.weapon).unwrap_or(false))
-                    .collect();
-                self.weapons = available.iter().map(|w| w.weapon).collect();
-                let rows = available.iter().map(|w| Row::action(w.label()).detail(w.group.clone())).collect();
-                menu.push(Page::new(WEAPONS, "Weapons", rows));
+            CHARACTER => character_page(g),
+            extras::GUNS => self.extras.guns_page(),
+            extras::MONEY => extras::Extras::money_page(g),
+            spooner::SPOONER => self.extras.spooner.page(g),
+            more::P_FAV => self.fav_page(g),
+            more::P_SEARCH => {
+                self.found.clear();
+                Page::new(more::P_SEARCH, "Recherche globale du menu", alloc::vec![Row::action("Tape le nom d'une option...")]).with_search()
             }
-            Event::Selected { page: MAIN, row: MAIN_WORLD } => menu.push(self.world_page(g)),
-            Event::Selected { page: MAIN, row: MAIN_UNLOAD } => {
-                say(g, "Yasmani unloaded");
-                g.unload_mod();
+            _ => more::build(g, id)?,
+        })
+    }
+
+    /// Runs the row `label` of page `page` as if chosen there (favourites, search, hotkeys), in a
+    /// scratch menu so the handlers see that page; a page it opens is pushed on `menu`.
+    fn run_row(&mut self, g: &Game<'_>, menu: &mut Menu, page: u32, label: &str, delta: i32) -> Result<()> {
+        let Some(built) = self.build(g, page) else {
+            say(g, "Page introuvable");
+            return Ok(());
+        };
+        let Some(row) = built.rows.iter().position(|r| r.label == label) else {
+            say(g, &alloc::format!("« {label} » introuvable"));
+            return Ok(());
+        };
+        let kind = built.rows[row].kind;
+        let mut scratch = Menu::new();
+        scratch.open(built);
+        if let Some(p) = scratch.page_mut() {
+            p.select(row);
+        }
+        let ev = match (kind, delta) {
+            (_, d) if d != 0 => Event::Adjust { page, row, delta: d },
+            (yasmani::menu::RowKind::Toggle(on), _) => {
+                if let Some(p) = scratch.page_mut() {
+                    p.rows[row].kind = yasmani::menu::RowKind::Toggle(!on);
+                }
+                Event::Toggled { page, row, on: !on }
             }
-            Event::Selected { page: WORLD, row: WORLD_TELEPORT } => {
-                g.player()?.teleport_to_waypoint()?;
-                say(g, "Teleporting to the waypoint");
+            _ => Event::Selected { page, row },
+        };
+        self.event(g, &mut scratch, ev)?;
+        if scratch.depth() > 1 {
+            if let Some(p) = scratch.take_top() {
+                menu.push(p);
             }
-            Event::Selected { page: WORLD, row } if (1..=TIMES.len()).contains(&row) => {
-                let (name, hour) = TIMES[row - 1];
-                g.set_clock(hour, 0)?;
-                say(g, &alloc::format!("{name} ({hour}:00)"));
+        }
+        Ok(())
+    }
+
+    /// The pinned rows, as they look on their own pages.
+    fn fav_page(&mut self, g: &Game<'_>) -> Page {
+        let mut list: Vec<(u32, String)> = Vec::new();
+        for (_, v) in g.store().with_prefix("fav.") {
+            if let Some((p, l)) = v.split_once('|') {
+                if let Ok(p) = p.parse::<u32>() {
+                    list.push((p, l.into()));
+                }
             }
-            Event::Toggled { page: WORLD, row: WORLD_FREEZE, on } => {
-                g.freeze_clock(on);
-                say(g, &alloc::format!("Freeze time: {}", on_off(on)));
+        }
+        let mut rows = Vec::new();
+        let mut kept = Vec::new();
+        let mut cache: Vec<(u32, Page)> = Vec::new();
+        for (p, l) in list {
+            if !cache.iter().any(|(id, _)| *id == p) {
+                if let Some(pg) = self.build(g, p) {
+                    cache.push((p, pg));
+                }
             }
-            Event::Toggled { page: WORLD, row: WORLD_SLOW, on } => {
-                g.set_slow_motion(on.then_some(SLOW))?;
-                say(g, &alloc::format!("Slow motion: {}", on_off(on)));
+            let row = cache.iter().find(|(id, _)| *id == p).and_then(|(_, pg)| pg.rows.iter().find(|r| r.label == l).cloned());
+            if let Some(r) = row {
+                rows.push(r);
+                kept.push((p, l));
             }
+        }
+        self.favs = kept;
+        if rows.is_empty() {
+            rows.push(Row::action("Aucun favori épinglé").description("Sur n'importe quelle ligne, Tab (ou Y à la manette) l'épingle ici."));
+        }
+        Page::new(more::P_FAV, "Favoris", rows)
+    }
+
+    /// Pins or unpins a row.
+    fn pin(&mut self, g: &Game<'_>, menu: &Menu, page: u32, row: usize) -> Result<()> {
+        let (page, label) = if page == more::P_FAV {
+            match self.favs.get(row) {
+                Some(f) => f.clone(),
+                None => return Ok(()),
+            }
+        } else if page == more::P_SEARCH {
+            match self.found.get(row) {
+                Some(f) => f.clone(),
+                None => return Ok(()),
+            }
+        } else {
+            match menu.page().and_then(|p| p.rows.get(row)) {
+                Some(r) => (page, r.label.clone()),
+                None => return Ok(()),
+            }
+        };
+        if !SEARCHABLE.contains(&page) && !matches!(page, more::P_FAV) {
+            say(g, "Cette ligne ne peut pas être épinglée");
+            return Ok(());
+        }
+        let entry = alloc::format!("{page}|{label}");
+        let existing = g.store().with_prefix("fav.").into_iter().find(|(_, v)| *v == entry);
+        match existing {
+            Some((k, _)) => {
+                g.store().remove(&alloc::format!("fav.{k}"));
+                say(g, &alloc::format!("Retiré des favoris : {label}"));
+            }
+            None => {
+                let n = g.store().get("fav_next").and_then(|v| v.parse::<u32>().ok()).unwrap_or(0) + 1;
+                g.store().set(&alloc::format!("fav.{n:04}"), &entry)?;
+                g.store().set("fav_next", n)?;
+                say(g, &alloc::format!("Épinglé : {label}"));
+            }
+        }
+        Ok(())
+    }
+
+    /// The search results for `text`.
+    fn search(&mut self, g: &Game<'_>, text: &str) -> Vec<Row> {
+        let q = fold(text);
+        self.found.clear();
+        let mut rows = Vec::new();
+        if q.len() < 2 {
+            return alloc::vec![Row::action("Tape au moins 2 lettres...")];
+        }
+        for &id in SEARCHABLE.iter() {
+            let Some(p) = self.build(g, id) else { continue };
+            for r in p.rows {
+                if fold(&r.label).contains(&q) && !self.found.iter().any(|(pp, l)| *pp == id && *l == r.label) {
+                    self.found.push((id, r.label.clone()));
+                    let place = p.title.clone();
+                    rows.push(r.clone().detail(if r.detail.is_empty() { place } else { r.detail.clone() }));
+                }
+            }
+        }
+        if rows.is_empty() {
+            rows.push(Row::action("Aucune option correspondante"));
+        }
+        rows
+    }
+}
+
+/// Lower case without accents, for search.
+fn fold(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            'à' | 'â' | 'ä' | 'À' | 'Â' => 'a',
+            'é' | 'è' | 'ê' | 'ë' | 'É' | 'È' | 'Ê' => 'e',
+            'î' | 'ï' | 'Î' => 'i',
+            'ô' | 'ö' | 'Ô' => 'o',
+            'ù' | 'û' | 'ü' | 'Û' => 'u',
+            'ç' | 'Ç' => 'c',
+            c => c.to_ascii_lowercase(),
+        })
+        .collect()
+}
+
+impl MenuHandler for TrainerMenu {
+    fn open(&mut self, _g: &Game<'_>) -> Result<Page> {
+        Ok(Self::main_page())
+    }
+
+    fn event(&mut self, g: &Game<'_>, menu: &mut Menu, event: Event) -> Result<()> {
+        // Favourites, search and pins first: they work on every page.
+        match event {
+            Event::Pin { page, row } => return self.pin(g, menu, page, row),
+            Event::Search { page: more::P_SEARCH, ref text } => {
+                let rows = self.search(g, text);
+                if let Some(p) = menu.page_mut() {
+                    p.set_rows(rows);
+                }
+                return Ok(());
+            }
+            Event::Selected { page: p @ (more::P_FAV | more::P_SEARCH), row }
+            | Event::Toggled { page: p @ (more::P_FAV | more::P_SEARCH), row, .. }
+            | Event::Adjust { page: p @ (more::P_FAV | more::P_SEARCH), row, .. } => {
+                let target = if p == more::P_FAV { self.favs.get(row).cloned() } else { self.found.get(row).cloned() };
+                let Some((page, label)) = target else { return Ok(()) };
+                let delta = if let Event::Adjust { delta, .. } = event { delta } else { 0 };
+                let depth = menu.depth();
+                self.run_row(g, menu, page, &label, delta)?;
+                if menu.depth() == depth {
+                    // Show the row's new state.
+                    let fresh = if p == more::P_FAV { Some(self.fav_page(g).rows) } else { None };
+                    if let (Some(rows), Some(cur)) = (fresh, menu.page_mut()) {
+                        let sel = cur.selected();
+                        cur.set_rows(rows);
+                        cur.select(sel);
+                    } else if let Some(r) = self.build(g, page).and_then(|pg| pg.rows.into_iter().find(|r| r.label == label)) {
+                        if let Some(cur) = menu.page_mut() {
+                            if let Some(slot) = cur.rows.get_mut(row) {
+                                let place = core::mem::take(&mut slot.detail);
+                                *slot = r.clone();
+                                if slot.detail.is_empty() {
+                                    slot.detail = place;
+                                }
+                            }
+                        }
+                    }
+                }
+                return Ok(());
+            }
+            _ => {}
+        }
+        match more::event(g, menu, &event)? {
+            more::Handled::Yes => return Ok(()),
+            more::Handled::Open(id) => {
+                if let Some(p) = self.build(g, id) {
+                    menu.push(p);
+                }
+                return Ok(());
+            }
+            more::Handled::No => {}
+        }
+        if self.extras.event(g, menu, &event)? {
+            return Ok(());
+        }
+        let on_off = |on: bool| if on { "activé" } else { "désactivé" };
+        match event {
+            Event::Selected { page: MAIN, row } => match MAIN_ROWS.get(row) {
+                Some((_, _, Some(id))) => {
+                    if let Some(p) = self.build(g, *id) {
+                        menu.push(p);
+                    }
+                }
+                Some((_, _, None)) => {
+                    say(g, "Yasmani déchargé");
+                    g.unload_mod();
+                }
+                None => {}
+            },
             Event::Selected { page: WORLD, row: WORLD_CLEAR } => {
                 let (vehicles, people) = g.clear_area(CLEAR_RADIUS)?;
-                say(g, &alloc::format!("Cleared {vehicles} vehicles and {people} people"));
+                say(g, &alloc::format!("{vehicles} véhicule(s) et {people} personne(s) retirés"));
             }
             Event::Toggled { page: WORLD, row: WORLD_NO_NPCS, on } => {
                 if let Some(id) = self.no_npcs_task.take() {
@@ -920,18 +1202,6 @@ impl MenuHandler for TrainerMenu {
                     say(g, "No skippable cutscene");
                 }
             }
-            Event::Selected { page: WORLD, row: WORLD_WEATHER } => {
-                // The named types: the rest are the game's regional and scripted variants.
-                let types: alloc::vec::Vec<_> = g.weather_types().into_iter().filter(|&(_, name)| !name.is_empty()).collect();
-                let held = g.held_weather();
-                self.weathers = types.iter().map(|&(h, _)| h).collect();
-                let mut rows = alloc::vec![Row::action("Natural").description("The weather changes by itself.")];
-                rows.extend(types.iter().map(|&(h, name)| {
-                    let label = if name.is_empty() { alloc::format!("{h:#010x}") } else { name.into() };
-                    Row::action(label).detail(if held == Some(h) { "current" } else { "" })
-                }));
-                menu.push(Page::new(WEATHER, "Weather", rows));
-            }
             Event::Selected { page: WEATHER, row: 0 } => {
                 g.clear_weather();
                 say(g, "Weather: natural");
@@ -954,7 +1224,7 @@ impl MenuHandler for TrainerMenu {
                 let what = with_vehicle(g, |v| match row {
                     VEHICLE_REPAIR => v.repair().map(|_| "Repaired"),
                     VEHICLE_FLIP => v.flip_upright().map(|_| "Flipped upright"),
-                    VEHICLE_BOOST => v.boost(BOOST_SPEED).map(|_| "Boost"),
+                    VEHICLE_BOOST => v.boost(more::val(more::O::BoostSpeed) as f32).map(|_| "Boost"),
                     _ => Ok(""),
                 })?;
                 say(g, what);
@@ -1197,33 +1467,7 @@ impl MenuHandler for TrainerMenu {
                 g.player()?.heal()?;
                 say(g, "Healed");
             }
-            Event::Toggled { page: PLAYER, row: PLAYER_NOCLIP, on } => {
-                if let Some(id) = self.noclip_task.take() {
-                    g.cancel(id);
-                }
-                let me = g.player()?;
-                if on {
-                    if self.noclip_restore.is_none() {
-                        self.noclip_restore = Some((me.is_invincible()?, me.can_ragdoll()?));
-                    }
-                    me.set_invincible(true)?;
-                    me.set_can_ragdoll(false)?;
-                    NOCLIP_ON.store(true, core::sync::atomic::Ordering::Relaxed);
-                    let mut last = g.now_ms();
-                    self.noclip_task = Some(g.every(1, move |g| {
-                        let _ = noclip_step(g, &mut last);
-                        Ok(Flow::Continue)
-                    }));
-                } else {
-                    NOCLIP_ON.store(false, core::sync::atomic::Ordering::Relaxed);
-                    if let Some((invincible, ragdoll)) = self.noclip_restore.take() {
-                        me.set_invincible(invincible)?;
-                        me.set_can_ragdoll(ragdoll)?;
-                    }
-                    let _ = me.set_velocity(Vec3::new(0.0, 0.0, 0.0));
-                }
-                say(g, &alloc::format!("Noclip: {}", on_off(on)));
-            }
+            Event::Toggled { page: PLAYER, row: PLAYER_NOCLIP, on } => set_noclip(g, on)?,
             Event::Toggled { page: PLAYER, row, on } => {
                 let me = g.player()?;
                 let what = match row {
@@ -1255,7 +1499,7 @@ enum Choice {
 /// The model of the nearest vehicle, or the first vehicle-cheat model this build knows when none
 /// is near.
 /// A 64-bit model hash, as `0x...` or decimal.
-fn parse_hash(v: &str) -> Option<Model> {
+pub(crate) fn parse_hash(v: &str) -> Option<Model> {
     let v = v.trim();
     match v.strip_prefix("0x").or_else(|| v.strip_prefix("0X")) {
         Some(hex) => u64::from_str_radix(&hex.replace('_', ""), 16).ok(),

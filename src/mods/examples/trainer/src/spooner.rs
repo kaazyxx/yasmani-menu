@@ -51,17 +51,17 @@ const PLACE_AHEAD: f32 = 3.0;
 /// Edit page rows: label, axis (0..3 x y z, 3..6 pitch roll yaw), direction.
 const MOVES: [(&str, usize, f32); 12] = [
     ("X + (est)", 0, 1.0),
-    ("X − (ouest)", 0, -1.0),
+    ("X - (ouest)", 0, -1.0),
     ("Y + (nord)", 1, 1.0),
-    ("Y − (sud)", 1, -1.0),
+    ("Y - (sud)", 1, -1.0),
     ("Z + (haut)", 2, 1.0),
-    ("Z − (bas)", 2, -1.0),
+    ("Z - (bas)", 2, -1.0),
     ("Tangage +", 3, 1.0),
-    ("Tangage −", 3, -1.0),
+    ("Tangage -", 3, -1.0),
     ("Roulis +", 4, 1.0),
-    ("Roulis −", 4, -1.0),
+    ("Roulis -", 4, -1.0),
     ("Lacet +", 5, 1.0),
-    ("Lacet −", 5, -1.0),
+    ("Lacet -", 5, -1.0),
 ];
 const EDIT_FREEZE: usize = MOVES.len();
 const EDIT_DELETE: usize = MOVES.len() + 1;

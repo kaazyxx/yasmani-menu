@@ -101,22 +101,29 @@ pub const GUNS: u32 = 40;
 pub const PRESETS: u32 = 41;
 pub const MONEY: u32 = 42;
 
-/// Rows this module adds to the trainer's own pages.
-pub const MAIN_GUNS: usize = 5;
-pub const MAIN_SPOONER: usize = 6;
-pub const MAIN_MONEY: usize = 7;
+/// Rows this module adds to the trainer's Vehicle page (after its six own).
 pub const VEHICLE_NITRO: usize = 6;
 pub const VEHICLE_PRESETS: usize = 7;
-pub const PLAYER_FIRST_PERSON: usize = 14;
 
 /// Special bullets: what happens where a shot lands.
-const GUN_MODES: [(&str, &str); 6] = [
+const GUN_MODES: [(&str, &str); 17] = [
     ("Balles normales", "Désactive les balles spéciales."),
     ("Balles explosives", "Chaque tir explose au point d'impact (jamais à moins de 3 m de toi)."),
     ("Balles incendiaires", "Chaque tir allume un feu au point d'impact."),
     ("Pistolet de téléportation", "Tire : tu es téléporté là où la balle touche."),
     ("Pistolet à suppression", "Tire sur un véhicule, une personne ou un objet créé par le menu pour le faire disparaître."),
     ("Pistolet à force", "Tire : la cible est violemment projetée."),
+    ("Arme éclair foudroyant", "La foudre tombe là où la balle touche."),
+    ("Arme à balles feu d'artifice", "Un feu d'artifice éclate au point d'impact."),
+    ("Arme jet de bouche d'incendie", "Un jet d'eau jaillit au point d'impact."),
+    ("Arme de gel d'entité", "Fige (ou dégèle) la personne, le véhicule ou l'objet touché."),
+    ("Arme de réanimation / soin", "Ranime et soigne la personne touchée."),
+    ("Lanceur de véhicules", "Le véhicule touché s'envole."),
+    ("Arme de vol de véhicule", "Te met au volant du véhicule touché."),
+    ("Arme de frappe aérienne", "Une salve d'explosions autour du point d'impact."),
+    ("Arme échange d'âmes", "Tu prends le corps de la personne touchée."),
+    ("Élimination en un coup", "La personne touchée meurt sur le coup."),
+    ("Explosion personnalisée", "L'explosion choisie dans Armes › Type d'explosion."),
 ];
 const GUN_ROW_TK: usize = GUN_MODES.len();
 
@@ -127,8 +134,9 @@ const TK_THROW: f32 = 45.0;
 /// The nitrous capacity given (VISE's example value).
 const NITRO_CAPACITY: f32 = 100.0;
 
-/// Whether the native first-person view is on (for the unload hook).
-static FIRST_PERSON_ON: AtomicBool = AtomicBool::new(false);
+/// Whether telekinesis is on (run every frame by `more::tick`).
+pub static TK_ON: AtomicBool = AtomicBool::new(false);
+static CARRY: crate::more::Shared<Option<Carry>> = crate::more::Shared(RefCell::new(None));
 /// The entity telekinesis holds (its handle), for the unload hook: collision back on.
 static CARRIED: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
 
@@ -145,22 +153,21 @@ pub struct Extras {
     /// The special-bullet mode (index into `GUN_MODES`, 0 off).
     gun: Rc<Cell<usize>>,
     gun_task: Option<TaskId>,
-    tk_task: Option<TaskId>,
     nitro_task: Option<TaskId>,
     /// The vehicle nitro was given to, and whether it had nitrous before.
     nitro_given: Rc<RefCell<Vec<(ScriptHandle, bool)>>>,
-    first_person: bool,
     presets: Vec<u32>,
     pub spooner: Spooner,
 }
 
 /// Puts back what this module changed (the trainer's unload hook).
 pub fn on_unload(g: &Game<'_>) {
-    if FIRST_PERSON_ON.swap(false, Relaxed) {
+    if crate::more::on(crate::more::O::FirstPerson) {
         let mut a = Args::new();
         a.bool(false);
         let _ = call(g, n::SET_VIEW_MODE_FIRST_PERSON, &a, 0);
     }
+    TK_ON.store(false, Relaxed);
     let h = ScriptHandle([CARRIED[0].swap(0, Relaxed), CARRIED[1].swap(0, Relaxed)]);
     if !h.is_none() && g.entity_from_handle(h).is_ok() {
         set_collision(g, h, true);
@@ -230,6 +237,54 @@ fn possible_presets(g: &Game<'_>, v: ScriptHandle) -> Option<Vec<u32>> {
     Some(out)
 }
 
+/// The car's factory presets (empty if none or unavailable).
+pub fn presets_of(g: &Game<'_>, v: ScriptHandle) -> Vec<u32> {
+    if !has(g, n::GET_POSSIBLE_PRESETS_FOR_VEHICLE) {
+        return Vec::new();
+    }
+    possible_presets(g, v).unwrap_or_default()
+}
+
+/// Applies a factory preset and says which.
+pub fn apply_preset(g: &Game<'_>, v: ScriptHandle, preset: u32) {
+    let mut a = Args::new();
+    a.handle(v).u32(preset);
+    if call(g, n::APPLY_VEHICLE_PRESET_BY_HASH, &a, 0).is_some() {
+        say(g, &format!("Préréglage appliqué : {}", preset_name(preset)));
+    } else {
+        say(g, "Préréglages : indisponible");
+    }
+}
+
+/// Telekinesis on or off (the keybind and the menu rows).
+pub fn set_telekinesis(g: &Game<'_>, on: bool) -> Result<()> {
+    if on && !has(g, n::SET_ENTITY_COLLISION) {
+        return Err(yasmani::Error::Refused(UNAVAILABLE));
+    }
+    TK_ON.store(on, Relaxed);
+    if on {
+        *CARRY.0.borrow_mut() = Some(Carry::default());
+        say(g, "Télékinésie : activée (vise, puis E / croix droite)");
+    } else {
+        if let Some(mut c) = CARRY.0.borrow_mut().take() {
+            tk_release(g, &mut c, None);
+        }
+        let h = ScriptHandle([CARRIED[0].swap(0, Relaxed), CARRIED[1].swap(0, Relaxed)]);
+        if !h.is_none() && g.entity_from_handle(h).is_ok() {
+            set_collision(g, h, true);
+        }
+        say(g, "Télékinésie : désactivée");
+    }
+    Ok(())
+}
+
+/// One telekinesis frame.
+pub fn tk_tick(g: &Game<'_>) {
+    let mut c = CARRY.0.borrow_mut();
+    let c = c.get_or_insert_with(Carry::default);
+    tk_step(g, c);
+}
+
 /// The point the gameplay camera's line hits (what the crosshair is on), and the entity there.
 fn aim_hit<'g>(g: &'g Game<'_>, reach: f32) -> Option<(Vec3, Vec3, Option<yasmani::Entity<'g>>)> {
     let me = g.player().ok()?;
@@ -289,9 +344,79 @@ fn gun_step(g: &Game<'_>, mode: usize, next: &mut u64) {
                 let _ = e.apply_force(Force::Impulse, dir * 60.0 + Vec3::new(0.0, 0.0, 10.0), Vec3::new(0.0, 0.0, 0.0), false);
             }
         }
+        6 | 7 | 8 | 16 if at.distance(mine) > 3.0 => {
+            let kind = match mode {
+                6 => 33,
+                7 => 21,
+                8 => 10,
+                _ => crate::more::explosion_tag(crate::more::val(crate::more::O::GunExplosion)),
+            };
+            let _ = g.add_explosion(at, kind, 1.0, true, false, 1.0);
+            if mode == 6 {
+                g.lightning_flash();
+            }
+        }
+        13 if at.distance(mine) > 6.0 => {
+            for (dx, dy) in [(0.0, 0.0), (4.0, 0.0), (-4.0, 0.0), (0.0, 4.0), (0.0, -4.0)] {
+                let _ = g.add_explosion(at + Vec3::new(dx, dy, 0.0), 25, 1.0, true, false, 1.0);
+            }
+        }
+        9..=15 => {
+            let Some(e) = ent.filter(|e| *e != me.entity() && Some(*e) != my_car) else { return };
+            match mode {
+                9 => {
+                    if let Ok(h) = e.handle() {
+                        let on = !FROZEN.load(Relaxed);
+                        FROZEN.store(on, Relaxed);
+                        freeze(g, h, on);
+                    }
+                }
+                10 => {
+                    if let Some(p) = e.as_ped() {
+                        let _ = p.resurrect();
+                        if let Ok(h) = e.handle() {
+                            let mut a = Args::new();
+                            a.handle(h).bool(false);
+                            if let Some(max) = call(g, 0x92E8_F3C3_EA28_A89F, &a, 1).map(|r| r.i32()) {
+                                let mut a = Args::new();
+                                a.handle(h).i32(max).handle(ScriptHandle::NONE).bool(false).bool(false);
+                                let _ = call(g, 0x7420_54EA_53D8_9812, &a, 0);
+                            }
+                        }
+                    }
+                }
+                11 => {
+                    if e.as_vehicle().is_some() {
+                        let _ = e.activate_physics();
+                        let _ = e.set_velocity(Vec3::new(0.0, 0.0, 30.0));
+                    }
+                }
+                12 => {
+                    if let Some(v) = e.as_vehicle() {
+                        let _ = me.put_in_vehicle(&v, yasmani::Seat::Driver);
+                    }
+                }
+                14 => {
+                    if let Some(p) = e.as_ped() {
+                        if let Ok(m) = p.model() {
+                            g.after(0, move |g| g.set_player_model(m));
+                        }
+                    }
+                }
+                15 => {
+                    if let Some(p) = e.as_ped() {
+                        let _ = p.kill();
+                    }
+                }
+                _ => {}
+            }
+        }
         _ => {}
     }
 }
+
+/// The freeze gun's last state (it alternates freeze / unfreeze).
+static FROZEN: AtomicBool = AtomicBool::new(false);
 
 const INPUT_CONTEXT: Control = yasmani::control!("INPUT_CONTEXT");
 
@@ -386,7 +511,7 @@ impl Extras {
             .map(|(i, &(label, help))| Row::action(label).detail(if i == cur { "actif" } else { "" }).description(help))
             .collect();
         rows.push(
-            Row::toggle("Télékinésie", self.tk_task.is_some())
+            Row::toggle("Télékinésie", TK_ON.load(Relaxed))
                 .description("Vise une cible, E (ou croix droite) pour la saisir ; elle suit ta visée ; tire pour la lancer, relâche la visée pour la lâcher."),
         );
         rows
@@ -424,13 +549,16 @@ impl Extras {
         }
     }
 
-    /// Main-page rows this module adds (before "Unload").
-    pub fn main_rows() -> [Row; 3] {
-        [
-            Row::submenu("Armes spéciales").description("Balles explosives, incendiaires, téléportation, suppression, force ; télékinésie."),
-            Row::submenu("Éditeur d'objets").description("Place des objets, déplace-les et tourne-les sur 6 axes, supprime-les."),
-            Row::submenu("Argent").description("Soldes du portefeuille, de la banque et de la planque (lecture seule)."),
-        ]
+    /// The special-bullets page.
+    pub fn guns_page(&self) -> Page {
+        Page::new(GUNS, "Armes spéciales", self.gun_rows())
+    }
+
+    /// The money page: balances, then the cash rows of `more`.
+    pub fn money_page(g: &Game<'_>) -> Page {
+        let mut rows = Self::money_rows(g);
+        rows.extend(crate::more::extra_rows(g, MONEY));
+        Page::new(MONEY, "Argent et banque", rows)
     }
 
     /// Vehicle-page rows this module adds.
@@ -446,34 +574,16 @@ impl Extras {
         ]
     }
 
-    /// Player-page rows this module adds.
-    pub fn player_rows(&self, g: &Game<'_>) -> [Row; 1] {
-        [Row::toggle("Vue à la première personne", self.first_person).description(if has(g, n::SET_VIEW_MODE_FIRST_PERSON) {
-            "La vraie vue 1re personne du jeu (commande du jeu, pas une caméra attachée)."
-        } else {
-            "Vue 1re personne : indisponible dans ce jeu."
-        })]
-    }
-
     /// Handles the events of this module's pages and rows. `true` when it was one of them.
     pub fn event(&mut self, g: &Game<'_>, menu: &mut Menu, event: &Event) -> Result<bool> {
         if self.spooner.event(g, menu, event)? {
             return Ok(true);
         }
         match *event {
-            Event::Selected { page: crate::MAIN, row: MAIN_GUNS } => {
-                menu.push(Page::new(GUNS, "Armes spéciales", self.gun_rows()));
-            }
-            Event::Selected { page: crate::MAIN, row: MAIN_SPOONER } => {
-                menu.push(self.spooner.page(g));
-            }
-            Event::Selected { page: crate::MAIN, row: MAIN_MONEY } => {
-                menu.push(Page::new(MONEY, "Argent", Self::money_rows(g)));
-            }
             Event::Selected { page: MONEY, .. } => {
-                let rows = Self::money_rows(g);
-                if let Some(p) = menu.page_mut() {
-                    p.set_rows(rows);
+                let p = Self::money_page(g);
+                if let Some(cur) = menu.page_mut() {
+                    cur.set_rows(p.rows);
                 }
             }
             Event::Selected { page: GUNS, row } if row < GUN_MODES.len() => {
@@ -504,31 +614,11 @@ impl Extras {
                 }
             }
             Event::Toggled { page: GUNS, row: GUN_ROW_TK, on } => {
-                if let Some(id) = self.tk_task.take() {
-                    g.cancel(id);
-                }
-                let carry: Rc<RefCell<Carry>> = Rc::new(RefCell::new(Carry::default()));
-                if on {
-                    if !has(g, n::SET_ENTITY_COLLISION) {
-                        say(g, "Télékinésie : indisponible (le jeu n'a pas SET_ENTITY_COLLISION)");
-                        if let Some(p) = menu.page_mut() {
-                            p.set_rows(self.gun_rows());
-                        }
-                        return Ok(true);
+                if let Err(e) = set_telekinesis(g, on) {
+                    say(g, &format!("Télékinésie : {e}"));
+                    if let Some(p) = menu.page_mut() {
+                        p.set_rows(self.gun_rows());
                     }
-                    let c = carry.clone();
-                    self.tk_task = Some(g.every(1, move |g| {
-                        tk_step(g, &mut c.borrow_mut());
-                        Ok(Flow::Continue)
-                    }));
-                    say(g, "Télékinésie : activée (vise, puis E / croix droite)");
-                } else {
-                    // Whatever was held: collision back on.
-                    let h = ScriptHandle([CARRIED[0].swap(0, Relaxed), CARRIED[1].swap(0, Relaxed)]);
-                    if !h.is_none() && g.entity_from_handle(h).is_ok() {
-                        set_collision(g, h, true);
-                    }
-                    say(g, "Télékinésie : désactivée");
                 }
             }
             Event::Toggled { page: crate::VEHICLE, row: VEHICLE_NITRO, on } => {
@@ -596,22 +686,6 @@ impl Extras {
                         }
                     }
                     Err(why) => say(g, &format!("Préréglages : {why}")),
-                }
-            }
-            Event::Toggled { page: crate::PLAYER, row: PLAYER_FIRST_PERSON, on } => {
-                let mut a = Args::new();
-                a.bool(on);
-                if call(g, n::SET_VIEW_MODE_FIRST_PERSON, &a, 0).is_some() {
-                    self.first_person = on;
-                    FIRST_PERSON_ON.store(on, Relaxed);
-                    say(g, if on { "Vue 1re personne : activée" } else { "Vue 1re personne : désactivée" });
-                } else {
-                    say(g, "Vue 1re personne : indisponible");
-                    if let Some(p) = menu.page_mut() {
-                        if let Some(r) = p.rows.get_mut(PLAYER_FIRST_PERSON) {
-                            r.kind = yasmani::menu::RowKind::Toggle(self.first_person);
-                        }
-                    }
                 }
             }
             _ => return Ok(false),
