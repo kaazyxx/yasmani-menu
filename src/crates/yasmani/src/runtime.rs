@@ -533,7 +533,7 @@ impl Runtime {
                 pad_share::set_open(p, open);
             }
             if held != 0 && held != mr.pad.prev {
-                crate::log!("pad: menu buttons held {held:#04x} (menu {})", if open { "open" } else { "closed" });
+                crate::log!("pad: menu buttons held {held:#05x} (menu {})", if open { "open" } else { "closed" });
             }
             let (toggle, pad_keys) = mr.pad.poll(held, now, open);
             if open {
@@ -779,6 +779,17 @@ impl Runtime {
         }
         for (key, shift) in core::mem::take(queued) {
             let Some(input) = Input::from_key(key, shift) else { continue };
+            if crate::menu::SOUNDS.load(core::sync::atomic::Ordering::Relaxed) && prompt.is_none() {
+                let sound = match input {
+                    Input::Select | Input::Pin => Some(MENU_SOUND_OK),
+                    Input::Back => Some(MENU_SOUND_BACK),
+                    _ => None,
+                };
+                if let Some(sound) = sound {
+                    let game = Game::new(&self.state, now);
+                    let _ = crate::audio::play_frontend(&game, MENU_SOUND_SET, sound);
+                }
+            }
             match (menu.input(input), prompt.as_mut()) {
                 (Some(event), Some(p)) => {
                     if let Some(a) = p.event(menu, event) {
@@ -911,18 +922,22 @@ struct MenuRuntime {
     pad: PadMenu,
 }
 
-const PAD_UP: u8 = 1;
-const PAD_DOWN: u8 = 2;
-const PAD_LEFT: u8 = 4;
-const PAD_A: u8 = 8;
-const PAD_B: u8 = 16;
-const PAD_LB: u8 = 32;
-const PAD_RB: u8 = 64;
+const PAD_UP: u16 = 1;
+const PAD_DOWN: u16 = 2;
+const PAD_LEFT: u16 = 4;
+const PAD_A: u16 = 8;
+const PAD_B: u16 = 16;
+const PAD_LB: u16 = 32;
+const PAD_RB: u16 = 64;
+/// D-pad right: changes a value row (left too, without RB).
+const PAD_RIGHT: u16 = 128;
+/// Y: pins the highlighted row in the favourites.
+const PAD_Y: u16 = 256;
 
 use crate::controls::Control;
 
 /// The controller buttons the menu reads, each by any of the controls the game names it with.
-const PAD_CONTROLS: [(u8, [Control; 2]); 7] = [
+const PAD_CONTROLS: [(u16, [Control; 2]); 9] = [
     (PAD_UP, [Control::named("INPUT_FRONTEND_UP"), Control::named("INPUT_SCRIPT_PAD_UP")]),
     (PAD_DOWN, [Control::named("INPUT_FRONTEND_DOWN"), Control::named("INPUT_SCRIPT_PAD_DOWN")]),
     (PAD_LEFT, [Control::named("INPUT_FRONTEND_LEFT"), Control::named("INPUT_SCRIPT_PAD_LEFT")]),
@@ -930,11 +945,13 @@ const PAD_CONTROLS: [(u8, [Control; 2]); 7] = [
     (PAD_B, [Control::named("INPUT_FRONTEND_CANCEL"), Control::named("INPUT_SCRIPT_RRIGHT")]),
     (PAD_LB, [Control::named("INPUT_FRONTEND_LB"), Control::named("INPUT_SCRIPT_LB")]),
     (PAD_RB, [Control::named("INPUT_FRONTEND_RB"), Control::named("INPUT_SCRIPT_RB")]),
+    (PAD_RIGHT, [Control::named("INPUT_FRONTEND_RIGHT"), Control::named("INPUT_SCRIPT_PAD_RIGHT")]),
+    (PAD_Y, [Control::named("INPUT_FRONTEND_Y"), Control::named("INPUT_SCRIPT_RUP")]),
 ];
 
 /// Kept from the game while the menu is open (with every action on the same inputs): the D-pad,
 /// A, B and the shoulder buttons. Sticks and triggers stay with the game.
-const PAD_BLOCKED: [Control; 16] = [
+const PAD_BLOCKED: [Control; 18] = [
     Control::named("INPUT_FRONTEND_UP"),
     Control::named("INPUT_FRONTEND_DOWN"),
     Control::named("INPUT_FRONTEND_LEFT"),
@@ -949,13 +966,15 @@ const PAD_BLOCKED: [Control; 16] = [
     Control::named("INPUT_SCRIPT_PAD_RIGHT"),
     Control::named("INPUT_SCRIPT_RDOWN"),
     Control::named("INPUT_SCRIPT_RRIGHT"),
+    Control::named("INPUT_FRONTEND_Y"),
+    Control::named("INPUT_SCRIPT_RUP"),
     Control::named("INPUT_PHONE"),
     Control::named("INPUT_JUMP"),
 ];
 
 /// The menu buttons held now. A button whose keyboard stand-in key is down is left out: with no
 /// controller connected the keyboard is a pad too, and the menu already reads those keys.
-fn pad_buttons(table: &impl KeyState) -> u8 {
+fn pad_buttons(table: &impl KeyState) -> u16 {
     let mut held = 0;
     for (bit, controls) in PAD_CONTROLS {
         if controls.iter().any(|&c| crate::controls::held_raw(c)) {
@@ -966,6 +985,8 @@ fn pad_buttons(table: &impl KeyState) -> u8 {
         (PAD_UP, table.is_down(Key::Up)),
         (PAD_DOWN, table.is_down(Key::Down)),
         (PAD_LEFT, table.is_down(Key::Left)),
+        (PAD_RIGHT, table.is_down(Key::Right)),
+        (PAD_Y, table.is_down(Key::Tab)),
         (PAD_A, table.is_down(Key::Enter)),
         (PAD_B, table.is_down(Key::Backspace) || table.is_down(Key::Escape)),
     ];
@@ -1015,7 +1036,7 @@ mod pad_share {
     }
 
     /// The menu buttons held on the host's pads (GameInput bits to the menu's).
-    pub fn menu_buttons(page: usize) -> u8 {
+    pub fn menu_buttons(page: usize) -> u16 {
         let b = word(page, BUTTONS).load(Ordering::Acquire);
         let map = [
             (0x40, super::PAD_UP),
@@ -1025,6 +1046,8 @@ mod pad_share {
             (0x8, super::PAD_B),
             (0x400, super::PAD_LB),
             (0x800, super::PAD_RB),
+            (0x200, super::PAD_RIGHT),
+            (0x20, super::PAD_Y),
         ];
         map.iter().filter(|(bit, _)| b & bit != 0).fold(0, |all, (_, m)| all | m)
     }
@@ -1039,8 +1062,10 @@ mod pad_share {
 /// Edges and repeats of the controller's menu buttons.
 #[derive(Default)]
 struct PadMenu {
-    prev: u8,
+    prev: u16,
     repeat_at: u64,
+    /// When a held D-pad left / right repeats next.
+    side_repeat_at: u64,
     /// Whether the blocking was logged since the menu opened.
     blocking: bool,
 }
@@ -1048,7 +1073,7 @@ struct PadMenu {
 impl PadMenu {
     /// Whether RB + D-pad left was just pressed (open or close), and the menu keys the buttons
     /// mean while the menu is open (holding up or down repeats).
-    fn poll(&mut self, held: u8, now: u64, open: bool) -> (bool, Vec<Key>) {
+    fn poll(&mut self, held: u16, now: u64, open: bool) -> (bool, Vec<Key>) {
         let down = held & !self.prev;
         self.prev = held;
         let toggle = held & PAD_RB != 0 && down & PAD_LEFT != 0;
@@ -1063,6 +1088,19 @@ impl PadMenu {
         } else if held & vertical != 0 && now >= self.repeat_at {
             keys.push(if held & PAD_UP != 0 { Key::Up } else { Key::Down });
             self.repeat_at = now + 120;
+        }
+        // Left / right (left only without RB, which opens and closes the menu): value rows.
+        let side = if held & PAD_RB != 0 { PAD_RIGHT } else { PAD_LEFT | PAD_RIGHT };
+        let side_key = |b: u16| if b & PAD_LEFT != 0 { Key::Left } else { Key::Right };
+        if down & side != 0 {
+            keys.push(side_key(down & side));
+            self.side_repeat_at = now + 400;
+        } else if held & side != 0 && now >= self.side_repeat_at {
+            keys.push(side_key(held & side));
+            self.side_repeat_at = now + 120;
+        }
+        if down & PAD_Y != 0 {
+            keys.push(Key::Tab);
         }
         if down & PAD_A != 0 {
             keys.push(Key::Enter);
@@ -1079,6 +1117,12 @@ impl PadMenu {
         (toggle, keys)
     }
 }
+
+/// The frontend sounds the menu plays when [`crate::menu::SOUNDS`] is on (the game's own menu sound
+/// set and its "accept" / "back" sounds; nothing plays if this build lacks them).
+const MENU_SOUND_SET: u32 = 0xC39B_8368;
+const MENU_SOUND_OK: u32 = 0x2290_93E8;
+const MENU_SOUND_BACK: u32 = 0x9437_2832;
 
 /// The menu of a mod that registered none, made when it first asks for text.
 struct NoMenu;

@@ -37,6 +37,11 @@ pub enum Input {
     Char(char),
     /// Deletes the last character of the search field, or goes back if it is empty.
     Erase,
+    /// Left / right on the highlighted row: changes a value row (Menyoo-style sliders).
+    Left,
+    Right,
+    /// Pins or unpins the highlighted row in the owner's favourites (Tab, or Y on a controller).
+    Pin,
 }
 
 impl Input {
@@ -45,6 +50,9 @@ impl Input {
     pub fn from_key(key: Key, shift: bool) -> Option<Input> {
         Some(match key {
             Key::Up | Key::Numpad8 => Input::Up,
+            Key::Left | Key::Numpad4 => Input::Left,
+            Key::Right | Key::Numpad6 => Input::Right,
+            Key::Tab => Input::Pin,
             Key::Down | Key::Numpad2 => Input::Down,
             Key::PageUp => Input::PageUp,
             Key::PageDown => Input::PageDown,
@@ -169,7 +177,17 @@ impl Page {
     pub fn selected(&self) -> usize {
         self.selected
     }
+
+    /// Highlights row `row` (clamped to the rows there are) and scrolls to it.
+    pub fn select(&mut self, row: usize) {
+        self.selected = row.min(self.rows.len().saturating_sub(1));
+        self.fit();
+    }
 }
+
+/// Whether the menu plays the game's frontend sounds when a row is chosen or the player goes back
+/// (a setting of the trainer, read by the runtime).
+pub static SOUNDS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// What the player chose.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -181,6 +199,10 @@ pub enum Event {
     Toggled { page: u32, row: usize, on: bool },
     /// The search text of a page changed; the owner updates its rows with [`Page::set_rows`].
     Search { page: u32, text: String },
+    /// Left (-1) or right (+1) on a row: the owner changes the row's value, if it has one.
+    Adjust { page: u32, row: usize, delta: i32 },
+    /// The player asked to pin (or unpin) this row in the favourites.
+    Pin { page: u32, row: usize },
     /// The menu was closed.
     Closed,
 }
@@ -220,6 +242,16 @@ impl Menu {
         self.pages.push(page);
     }
 
+    /// How many pages are open (1: the first page).
+    pub fn depth(&self) -> usize {
+        self.pages.len()
+    }
+
+    /// Takes the top page off (even the first one), for owners that build pages in a scratch menu.
+    pub fn take_top(&mut self) -> Option<Page> {
+        self.pages.pop()
+    }
+
     /// Goes back to the page under the current one (the first page stays).
     pub fn pop(&mut self) {
         if self.pages.len() > 1 {
@@ -256,6 +288,11 @@ impl Menu {
                     RowKind::Action | RowKind::Submenu => Event::Selected { page: id, row },
                 });
             }
+            Input::Left | Input::Right if n > 0 => {
+                let delta = if input == Input::Left { -1 } else { 1 };
+                return Some(Event::Adjust { page: page.id, row: page.selected, delta });
+            }
+            Input::Pin if n > 0 => return Some(Event::Pin { page: page.id, row: page.selected }),
             Input::Char(c) => {
                 let search = page.search.as_mut()?;
                 if search.chars().count() >= MAX_SEARCH || (c == ' ' && search.is_empty()) {
@@ -336,6 +373,27 @@ mod tests {
         assert_eq!(Input::from_key(Key::B, true), Some(Input::Char('B')));
         assert_eq!(Input::from_key(Key::D9, false), Some(Input::Char('9')));
         assert_eq!(Input::from_key(Key::F5, false), None);
+        assert_eq!(Input::from_key(Key::Left, false), Some(Input::Left));
+        assert_eq!(Input::from_key(Key::Numpad6, false), Some(Input::Right));
+        assert_eq!(Input::from_key(Key::Tab, false), Some(Input::Pin));
+    }
+
+    #[test]
+    fn left_right_and_pin_report_the_row() {
+        let mut m = Menu::new();
+        m.open(Page::new(4, "Main", rows(3)));
+        m.input(Input::Down);
+        assert_eq!(m.input(Input::Left), Some(Event::Adjust { page: 4, row: 1, delta: -1 }));
+        assert_eq!(m.input(Input::Right), Some(Event::Adjust { page: 4, row: 1, delta: 1 }));
+        assert_eq!(m.input(Input::Pin), Some(Event::Pin { page: 4, row: 1 }));
+        m.page_mut().unwrap().set_rows(Vec::new());
+        assert_eq!(m.input(Input::Left), None, "nothing to adjust on an empty page");
+        let mut p = Page::new(5, "P", rows(30));
+        p.select(25);
+        m.push(p);
+        assert_eq!(m.view().unwrap().position, 26);
+        assert_eq!(m.depth(), 2);
+        assert_eq!(m.take_top().map(|p| p.id), Some(5));
     }
 
     #[test]

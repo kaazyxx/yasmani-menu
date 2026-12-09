@@ -179,7 +179,7 @@ impl MenuHandler for Console {
                     p.set_rows(rows);
                 }
             }
-            Event::Toggled { .. } | Event::Closed => {}
+            Event::Toggled { .. } | Event::Adjust { .. } | Event::Pin { .. } | Event::Closed => {}
         }
         Ok(())
     }
