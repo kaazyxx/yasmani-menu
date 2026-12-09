@@ -44,6 +44,8 @@
 
 extern crate alloc;
 
+mod act;
+mod anims_data;
 mod extras;
 mod more;
 mod ped_names;

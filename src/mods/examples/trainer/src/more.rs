@@ -188,6 +188,14 @@ opts! {
     // Vehicle: mod shop, fuel, classes, saved vehicles.
     SubLsc, InfiniteFuel, Refuel, FuelBurn, FuelShow, SubClasses, SubSavedVeh, DriveOnWater, VehGlide, VehFly, VehWeapons,
     PaintGun, RandomPaint, VehWet, AutoTracker, AutoFlip, BulletproofInside, VehDirt, ExplodeLookedAt, PilotStyle,
+    // Animations, people, weapons, attachments.
+    SubAnim, AnimHandsLoop, CarryNearest, Restrain, Unrestrain, PetCompanion, ZombieHorde, ZombieMode, ClearHorde, WaveArena,
+    WaveNext, WaveRestart, WaveStatus, NeverWear, CleanWeapon, WearA, WearB, WearC, RapidFire, RapidFireRate, Triggerbot,
+    Tranquilizer, SlingshotGun, AttackerGun, BodyguardGun, ExplosiveMelee, BlackHole, OrbitalStrike, FireAtCrosshair,
+    PropAboveCrosshair, SubAttach, AttachX, AttachY, AttachZ, AttachPitch, AttachRoll, AttachYaw, AttachToMe, AttachToVeh,
+    DetachSelected, DetachAll, AttachReset, PresetCarryAhead, PresetHat, PresetRoof, PresetBumper, SelectedScale,
+    SelectedScale2, SubMaps, SubWeaponGroups, SaveLoadout, EquipLoadout, RandomWeaponShot, ArmNearbyHeld, SpoonAddVehicle,
+    SpoonBring, SpoonClone, SpoonGrab, SpoonCollision, TowAimed, TowRelease,
 }
 
 const N: usize = ALL.len();
@@ -788,6 +796,7 @@ pub const P_GRAVITY: u32 = 132;
 pub const P_VISUALS: u32 = 133;
 pub const P_VOICE: u32 = 134;
 pub const P_GYM: u32 = 135;
+pub const P_ATTACH: u32 = 136;
 
 use O::*;
 
@@ -795,7 +804,7 @@ use O::*;
 pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
     Some(match id {
         crate::PLAYER => ("Joueur", &[
-            SubWanted, SubProofs, SubSuper, SubActions, FirstPerson, KeepHealth, Armour, MaxHealth, HealthRegen, Invisible,
+            SubWanted, SubProofs, SubSuper, SubActions, SubAnim, FirstPerson, KeepHealth, Armour, MaxHealth, HealthRegen, Invisible,
             Opacity, IgnoredByAll, NoDamage, Freeze, NoGravity, NoCollision, InfiniteBreath, Sweat, Accuracy, FocusInfinite,
             FocusCharge, AutoWalk,
         ]),
@@ -818,7 +827,8 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
             Seatbelt, VehNoGravity, VehInvisible, VehOpacity, StopDead, BoostSpeed, PowerPercent, MaxSpeed, Burnout, Handbrake,
             HornBoost, Claim, SubLsc, RandomPreset, Tint, EnterNearest, ExtinguishVeh, ExplodeVeh, DeleteVeh, VehGravity,
             VehGravityReset, Siren, LightMult, InfiniteFuel, Refuel, FuelBurn, FuelShow, RandomPaint, VehWet, AutoTracker,
-            DriveOnWater, VehGlide, VehFly, VehWeapons, PaintGun, AutoFlip, BulletproofInside, VehDirt, ExplodeLookedAt,
+            DriveOnWater, VehGlide, VehFly, VehWeapons, PaintGun, AutoFlip, BulletproofInside, VehDirt, ExplodeLookedAt, TowAimed,
+            TowRelease,
         ]),
         P_DOORS => ("Portières", &[DoorsOpen, DoorsShut, DoorsBreak, Door0, Door1, Door2, Door3, Door4, Door5]),
         P_LIGHTS => ("Phares et verrouillage", &[Lights, FullBeam, Hazards, InteriorLight, Locks]),
@@ -830,7 +840,10 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
         ]),
         P_WEAPONS => ("Armes", &[
             SubGive, SubFunGuns, SubLoadouts, NoReload, RefillAmmo, KeepAmmoFull, AllWeapons, RandomWeapon, RemoveWeapons,
-            DropWeapon, Holster, HideWeapons, PerfectAim, GunExplosion,
+            DropWeapon, Holster, HideWeapons, PerfectAim, GunExplosion, NeverWear, CleanWeapon, WearA, WearB, WearC, RapidFire,
+            RapidFireRate, Triggerbot, Tranquilizer, SlingshotGun, AttackerGun, BodyguardGun, ExplosiveMelee, BlackHole,
+            OrbitalStrike, FireAtCrosshair, PropAboveCrosshair, SubWeaponGroups, SaveLoadout, EquipLoadout, RandomWeaponShot,
+            ArmNearbyHeld,
         ]),
         P_TELEPORT => ("Téléportation et repères", &[
             TpWaypoint, ClearWaypoint, Waypoint120, Waypoint500, AutoTpWaypoint, SubSaved, SaveHere, TpCoords, ShowCoords, Step,
@@ -855,7 +868,13 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
         ]),
         P_PEDS => ("PNJ, escouade et IA", &[
             SubPedList, SpawnRole, RandomPed, Bodyguard, Hitman, Recruit, CloneDefender, CloneAttacker, DefendersInvincible,
-            OrderFollow, OrderAttack, OrderHold, OrderHandsUp, DismissDefenders, DismissAttackers,
+            OrderFollow, OrderAttack, OrderHold, OrderHandsUp, DismissDefenders, DismissAttackers, SubAnim, PetCompanion,
+            CarryNearest, Restrain, Unrestrain, ZombieHorde, ZombieMode, ClearHorde, WaveArena, WaveNext, WaveRestart, WaveStatus,
+        ]),
+        P_ATTACH => ("Attaches, échelle et cartes", &[
+            AttachX, AttachY, AttachZ, AttachPitch, AttachRoll, AttachYaw, AttachToMe, AttachToVeh, PresetCarryAhead, PresetHat,
+            PresetRoof, PresetBumper, AttachReset, DetachSelected, DetachAll, SelectedScale, SelectedScale2, SubMaps,
+            SpoonAddVehicle, SpoonGrab, SpoonBring, SpoonClone, SpoonCollision,
         ]),
         crate::extras::MONEY => ("Argent", &[Cash1k, Cash10k, Cash100k, Cash1m]),
         P_MISC => ("Divers", &[SubCamera, SubFilters, SubHud, SubVisuals, SubRadio, Inspect, Look, LogPosition]),
@@ -2592,6 +2611,15 @@ fn arm(g: &Game<'_>, p: &yasmani::Ped<'_>) {
             break;
         }
     }
+}
+
+/// The bodyguards the trainer made (for the second-pass pages).
+pub(crate) fn defenders() -> Vec<ScriptHandle> {
+    DEFENDERS.0.borrow().clone()
+}
+
+pub(crate) fn make_bodyguard(g: &Game<'_>, p: &yasmani::Ped<'_>) -> Result<()> {
+    make_defender(g, p)
 }
 
 fn make_defender(g: &Game<'_>, p: &yasmani::Ped<'_>) -> Result<()> {

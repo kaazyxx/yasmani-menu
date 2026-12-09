@@ -106,6 +106,67 @@ pub fn def(o: O) -> Def {
         VehDirt => d("Saleté / boue du véhicule", "0 : propre ; 15 : couvert de boue.", K::Val(spec(0, 15, 1, 0, Show::Int(""))), &[SET_VEHICLE_DIRT_LEVEL]),
         ExplodeLookedAt => d("Faire exploser le véhicule visé", "Le véhicule que tu regardes (200 m).", a, &[]),
         PilotStyle => d("Style de conduite", "Comment le pilote automatique conduit.", K::Val(names(0, DRIVE_STYLE_NAMES)), &[]),
+        SubAnim => d("Animations et scénarios", "1 424 animations du jeu par groupe (danse, assis, sport...) ; sur toi ou les autres.", K::Sub(crate::act::P_ANIM), &[crate::act::n::TASK_START_SCENARIO_IN_PLACE_HASH]),
+        AnimHandsLoop => d("Boucle scénario / mains en l'air", "", t, &[]),
+        CarryNearest => d("Porter la personne la plus proche", "Sur l'épaule (encore : la poser). Marche aussi sur un corps.", a, &[crate::act::n::ATTACH_ENTITY_TO_ENTITY, crate::act::n::DETACH_ENTITY]),
+        Restrain => d("Menotter le PNJ le plus proche", "", a, &[crate::act::n::CUFF_PED]),
+        Unrestrain => d("Libérer le PNJ le plus proche", "", a, &[crate::act::n::UNCUFF_PED]),
+        PetCompanion => d("Invoquer un chien de compagnie", "Un chien qui te suit et te défend.", a, &[]),
+        ZombieHorde => d("Faire apparaître une horde (5)", "Cinq assaillants lents qui viennent vers toi.", a, &[]),
+        ZombieMode => d("Apocalypse zombie", "Les gens autour se retournent contre toi, quelques-uns à la fois.", t, &[]),
+        ClearHorde => d("Effacer la horde", "Supprime les assaillants créés.", a, &[]),
+        WaveArena => d("Survie par vagues", "Des vagues d'ennemis de plus en plus nombreuses ; la suivante quand tout le monde est tombé.", t, &[]),
+        WaveNext => d("Passer à la vague suivante", "", a, &[]),
+        WaveRestart => d("Recommencer à la vague 1", "", a, &[]),
+        WaveStatus => d("État de la survie", "Vague et ennemis restants.", a, &[]),
+        NeverWear => d("L'arme ne s'use jamais", "L'arme en main reste neuve.", t, &[crate::act::n::WEAPON_NEVER_WEARS]),
+        CleanWeapon => d("Nettoyer l'arme (rouille, suie, saleté)", "Remet les trois usures de l'arme en main à zéro.", a, &[crate::act::n::WEAPON_WEAR_A, crate::act::n::WEAPON_WEAR_B, crate::act::n::WEAPON_WEAR_C]),
+        WearA => d("Usure de l'arme 1 (suie)", "Couche d'usure 1 de l'arme en main (ordre des couches non vérifié en jeu).", K::Val(spec(0, 10, 1, 0, Show::Tenth(""))), &[crate::act::n::WEAPON_WEAR_A]),
+        WearB => d("Usure de l'arme 2 (saleté)", "Couche d'usure 2.", K::Val(spec(0, 10, 1, 0, Show::Tenth(""))), &[crate::act::n::WEAPON_WEAR_B]),
+        WearC => d("Usure de l'arme 3 (rouille)", "Couche d'usure 3.", K::Val(spec(0, 10, 1, 0, Show::Tenth(""))), &[crate::act::n::WEAPON_WEAR_C]),
+        RapidFire => d("Tir rapide", "En visant, maintiens le tir : des balles de l'arme en main à la cadence choisie.", t, &[crate::act::n::SHOOT_SINGLE_BULLET_BETWEEN_COORDS, crate::act::n::GET_PED_CURRENT_HELD_WEAPON]),
+        RapidFireRate => d("Cadence du tir rapide", "Balles par seconde.", K::Val(spec(4, 25, 1, 12, Show::Int(" /s"))), &[]),
+        Triggerbot => d("Tir automatique sur la cible visée", "Une personne dans le viseur reçoit une balle.", t, &[crate::act::n::SHOOT_SINGLE_BULLET_BETWEEN_COORDS, crate::act::n::GET_PED_CURRENT_HELD_WEAPON]),
+        Tranquilizer => d("Balles tranquillisantes", "La personne touchée s'effondre.", t, &[crate::extras::n::IS_PED_SHOOTING]),
+        SlingshotGun => d("Pistolet catapulte", "Ce que tu touches s'envole.", t, &[crate::extras::n::IS_PED_SHOOTING]),
+        AttackerGun => d("Pistolet à assaillants", "Un assaillant apparaît là où tu tires.", t, &[crate::extras::n::IS_PED_SHOOTING]),
+        BodyguardGun => d("Pistolet à gardes du corps", "Un garde du corps apparaît là où tu tires.", t, &[crate::extras::n::IS_PED_SHOOTING]),
+        ExplosiveMelee => d("Coups explosifs", "Tes coups au corps à corps explosent.", t, &[]),
+        BlackHole => d("Trou noir", "Aspire les gens et les véhicules vers le point visé.", t, &[]),
+        OrbitalStrike => d("Frappe orbitale au viseur", "Une série d'explosions là où tu vises.", a, &[]),
+        FireAtCrosshair => d("Feu au viseur (20 s)", "", a, &[]),
+        PropAboveCrosshair => d("Objet au hasard au-dessus du viseur", "Un objet chargé autour tombe là où tu vises.", a, &[]),
+        SubAttach => d("Attaches, échelle et cartes", "Attacher l'objet sélectionné à toi ou à ton véhicule, échelle, scènes sauvegardées.", K::Sub(more::P_ATTACH), &[crate::act::n::ATTACH_ENTITY_TO_ENTITY]),
+        AttachX => d("Décalage X (côté)", "En dixièmes de mètre.", K::Val(spec(-50, 50, 1, 0, Show::Tenth(" m"))), &[]),
+        AttachY => d("Décalage Y (devant)", "", K::Val(spec(-50, 50, 1, 0, Show::Tenth(" m"))), &[]),
+        AttachZ => d("Décalage Z (hauteur)", "", K::Val(spec(-50, 50, 1, 0, Show::Tenth(" m"))), &[]),
+        AttachPitch => d("Tangage de l'attache", "", K::Val(spec(-180, 180, 15, 0, Show::Int("°"))), &[]),
+        AttachRoll => d("Roulis de l'attache", "", K::Val(spec(-180, 180, 15, 0, Show::Int("°"))), &[]),
+        AttachYaw => d("Lacet de l'attache", "", K::Val(spec(-180, 180, 15, 0, Show::Int("°"))), &[]),
+        AttachToMe => d("Attacher l'objet sélectionné à moi", "Avec les décalages ci-dessus.", a, &[crate::act::n::ATTACH_ENTITY_TO_ENTITY]),
+        AttachToVeh => d("Attacher l'objet sélectionné à mon véhicule", "", a, &[crate::act::n::ATTACH_ENTITY_TO_ENTITY]),
+        DetachSelected => d("Détacher l'objet sélectionné", "", a, &[crate::act::n::DETACH_ENTITY]),
+        DetachAll => d("Détacher tous les objets placés", "", a, &[crate::act::n::DETACH_ENTITY]),
+        AttachReset => d("Remettre les décalages à zéro", "", a, &[]),
+        PresetCarryAhead => d("Préréglage : porté devant moi", "", a, &[crate::act::n::ATTACH_ENTITY_TO_ENTITY]),
+        PresetHat => d("Préréglage : sur la tête", "", a, &[crate::act::n::ATTACH_ENTITY_TO_ENTITY]),
+        PresetRoof => d("Préréglage : sur le toit du véhicule", "", a, &[crate::act::n::ATTACH_ENTITY_TO_ENTITY]),
+        PresetBumper => d("Préréglage : rampe au pare-chocs", "", a, &[crate::act::n::ATTACH_ENTITY_TO_ENTITY]),
+        SelectedScale => d("Échelle de l'objet sélectionné", "Tenue chaque image (affichage seulement).", t, &[]),
+        SelectedScale2 => d("Valeur d'échelle", "", K::Val(spec(20, 500, 10, 100, Show::Hundredth("x"))), &[]),
+        SubMaps => d("Cartes et scènes sauvegardées", "Sauvegarder tous les objets placés, les replacer plus tard.", K::Sub(crate::act::P_MAPS), &[]),
+        SubWeaponGroups => d("Armes par catégorie", "Pistolets, fusils, fusils à pompe, lourdes, mêlée... (groupes du jeu).", K::Sub(crate::act::P_WGROUPS), &[]),
+        SaveLoadout => d("Sauvegarder mes armes", "Le jeu d'armes que tu portes.", a, &[]),
+        EquipLoadout => d("Remettre les armes sauvegardées", "", a, &[]),
+        RandomWeaponShot => d("Arme au hasard à chaque tir", "", t, &[crate::extras::n::IS_PED_SHOOTING]),
+        ArmNearbyHeld => d("Donner mon arme aux PNJ proches", "L'arme que tu tiens, à chaque personne à 20 m.", a, &[crate::act::n::GET_PED_CURRENT_HELD_WEAPON]),
+        TowAimed => d("Remorquer le véhicule visé", "Vise un véhicule depuis le tien : il est accroché derrière toi.", a, &[crate::act::n::ATTACH_ENTITY_TO_ENTITY]),
+        TowRelease => d("Lâcher le véhicule remorqué", "", a, &[crate::act::n::DETACH_ENTITY]),
+        SpoonAddVehicle => d("Ajouter mon véhicule à l'éditeur", "Le véhicule actuel (ou le dernier créé) devient un objet de l'éditeur.", a, &[]),
+        SpoonGrab => d("Prendre l'objet du monde le plus proche", "L'objet le plus proche devient sélectionnable dans l'éditeur.", a, &[]),
+        SpoonBring => d("Amener l'objet sélectionné ici", "Devant toi.", a, &[]),
+        SpoonClone => d("Cloner l'objet sélectionné", "Le même modèle, 2 m à côté.", a, &[]),
+        SpoonCollision => d("Collision de l'objet sélectionné", "", t, &[crate::extras::n::SET_ENTITY_COLLISION]),
         SubClasses => d("Véhicules par catégorie", "Les catégories du jeu : supercars, motos, bateaux, avions...", K::Sub(crate::lsc::P_CLASSES), &[]),
         SubSavedVeh => d("Véhicules sauvegardés", "Sauvegarde le véhicule actuel avec ses pièces ; refais-le apparaître.", K::Sub(crate::lsc::P_SAVED_VEH), &[]),
         _ => d("?", "", a, &[]),
@@ -194,6 +255,7 @@ static FX_ON: AtomicBool = AtomicBool::new(false);
 static VOICE_AT: AtomicU64 = AtomicU64::new(0);
 static TRACK_AT: AtomicU64 = AtomicU64::new(0);
 static BP_INSIDE: AtomicBool = AtomicBool::new(false);
+static TOWED: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
 const HORN: controls::Control = controls::Control::named("INPUT_VEH_HORN");
 static LOCKED_MODEL: AtomicU64 = AtomicU64::new(0);
 static LOCK_AT: AtomicU64 = AtomicU64::new(0);
@@ -248,6 +310,29 @@ fn veh_engine(g: &Game<'_>, what: raw::Engine) -> Result<()> {
 /// Toggles with their own switch: `Ok(true)` handled here.
 pub fn switch(g: &Game<'_>, o: O, want: bool) -> Result<bool> {
     match o {
+        O::SpoonCollision => {
+            let h = crate::spooner::selected().ok_or(Error::Refused("aucun objet sélectionné"))?;
+            crate::extras::set_collision(g, h, want);
+            set_on(o, want);
+            Ok(true)
+        }
+        O::WaveArena => {
+            set_on(o, want);
+            if want {
+                crate::act::restart_waves();
+                crate::act::next_wave(g)?;
+            } else {
+                crate::act::clear_horde(g);
+            }
+            Ok(true)
+        }
+        O::NeverWear if !want => {
+            if let Some(m) = more::me_h(g) {
+                more::e_bool(g, crate::act::n::WEAPON_NEVER_WEARS, m, false);
+            }
+            set_on(o, false);
+            Ok(true)
+        }
         O::LockSkin => {
             let m = g.player()?.model()?;
             LOCKED_MODEL.store(if want { m.hash() } else { 0 }, Relaxed);
@@ -342,6 +427,14 @@ pub fn apply(g: &Game<'_>, o: O, v: i32, chosen: bool) -> Result<()> {
             a.handle(more::veh_h(g)?).f32(v as f32 / 10.0);
             crate::extras::call(g, SET_VEHICLE_WET_LEVEL, &a, 0).ok_or_else(unavailable)?;
         }
+        O::WearA | O::WearB | O::WearC => {
+            let h = match o {
+                O::WearA => crate::act::n::WEAPON_WEAR_A,
+                O::WearB => crate::act::n::WEAPON_WEAR_B,
+                _ => crate::act::n::WEAPON_WEAR_C,
+            };
+            crate::act::wear(g, h, v as f32 / 10.0)?;
+        }
         O::VehDirt => {
             let mut a = yasmani::commands::Args::new();
             a.handle(more::veh_h(g)?).f32(v as f32);
@@ -408,6 +501,106 @@ pub fn act(g: &Game<'_>, o: O) -> Result<()> {
             let (_, _, e) = crate::extras::aim_hit(g, 200.0).ok_or(Error::NotFound)?;
             let v = e.and_then(|e| e.as_vehicle()).ok_or(Error::Refused("aucun véhicule visé"))?;
             g.add_explosion(v.position()?, 7, 1.0, true, false, 1.0)?;
+        }
+        O::CarryNearest => crate::act::toggle_carry(g)?,
+        O::TowAimed => {
+            let mine = more::veh_h(g)?;
+            let (_, _, e) = crate::extras::aim_hit(g, 120.0).ok_or(Error::NotFound)?;
+            let v = e.and_then(|e| e.as_vehicle()).ok_or(Error::Refused("aucun véhicule visé"))?;
+            let h = v.entity().handle()?;
+            crate::act::attach(g, h, mine, Vec3::new(0.0, -7.0, 0.2), Vec3::new(0.0, 0.0, 0.0))?;
+            TOWED[0].store(h.0[0], Relaxed);
+            TOWED[1].store(h.0[1], Relaxed);
+            say(g, "Véhicule remorqué");
+        }
+        O::TowRelease => {
+            let h = yasmani::ScriptHandle([TOWED[0].load(Relaxed), TOWED[1].load(Relaxed)]);
+            crate::act::detach(g, h);
+            say(g, "Remorque lâchée");
+        }
+        O::SaveLoadout => crate::act::save_loadout(g)?,
+        O::EquipLoadout => crate::act::equip_loadout(g)?,
+        O::ArmNearbyHeld => crate::act::arm_nearby_held(g)?,
+        O::SpoonAddVehicle | O::SpoonGrab | O::SpoonBring | O::SpoonClone => crate::act::spoon_action(g, o)?,
+        O::Restrain | O::Unrestrain => {
+            let me = g.player()?;
+            let p = g.nearby_peds(10.0)?.into_iter().find(|p| p.entity() != me.entity()).ok_or(Error::NotFound)?;
+            let mut a = yasmani::commands::Args::new();
+            a.handle(p.entity().handle()?);
+            crate::extras::call(g, if o == O::Restrain { crate::act::n::CUFF_PED } else { crate::act::n::UNCUFF_PED }, &a, 0).ok_or_else(unavailable)?;
+            say(g, if o == O::Restrain { "Menotté" } else { "Libéré" });
+        }
+        O::PetCompanion => {
+            let me = g.player()?;
+            let dogs: alloc::vec::Vec<u64> = crate::ped_names::PED_NAMES.iter().filter(|(n, _)| n.contains("_dog_")).map(|(_, k)| *k).collect();
+            if dogs.is_empty() {
+                return Err(unavailable());
+            }
+            let model = yasmani::Model::from_hash(dogs[more::rand(g, dogs.len() as u32) as usize]);
+            let at = me.ahead(2.0)?;
+            g.after(0, move |g| {
+                let p = g.spawn_ped(model, at, 0.0)?;
+                more::make_bodyguard(g, &p)?;
+                say(g, "Chien de compagnie");
+                Ok(())
+            });
+        }
+        O::ZombieHorde => {
+            let n = crate::act::spawn_horde(g, 5, 25.0, true)?;
+            say(g, &format!("Horde : {n}"));
+        }
+        O::ClearHorde => {
+            let n = crate::act::clear_horde(g);
+            say(g, &format!("{n} supprimé(s)"));
+        }
+        O::WaveNext => crate::act::next_wave(g)?,
+        O::WaveRestart => {
+            crate::act::clear_horde(g);
+            crate::act::restart_waves();
+            crate::act::next_wave(g)?;
+        }
+        O::WaveStatus => say(g, &crate::act::wave_status(g)),
+        O::CleanWeapon => {
+            for h in [crate::act::n::WEAPON_WEAR_A, crate::act::n::WEAPON_WEAR_B, crate::act::n::WEAPON_WEAR_C] {
+                crate::act::wear(g, h, 0.0)?;
+            }
+            say(g, "Arme nettoyée");
+        }
+        O::OrbitalStrike => crate::act::orbital_strike(g)?,
+        O::FireAtCrosshair => crate::act::fire_at_crosshair(g)?,
+        O::PropAboveCrosshair => crate::act::prop_above_crosshair(g)?,
+        O::AttachToMe | O::AttachToVeh => {
+            crate::act::attach_selected(g, o == O::AttachToVeh)?;
+            say(g, "Objet attaché");
+        }
+        O::DetachSelected => {
+            let h = crate::spooner::selected().ok_or(Error::NotFound)?;
+            crate::act::detach(g, h);
+        }
+        O::DetachAll => {
+            let mut n = 0;
+            for (h, ..) in crate::spooner::placed() {
+                n += crate::act::detach(g, h) as usize;
+            }
+            say(g, &format!("{n} objet(s) détaché(s)"));
+        }
+        O::AttachReset => {
+            for x in [O::AttachX, O::AttachY, O::AttachZ, O::AttachPitch, O::AttachRoll, O::AttachYaw] {
+                set_val(x, 0);
+            }
+        }
+        O::PresetCarryAhead | O::PresetHat | O::PresetRoof | O::PresetBumper => {
+            let (x, y, z, veh) = match o {
+                O::PresetCarryAhead => (0, 6, 2, false),
+                O::PresetHat => (0, 0, 9, false),
+                O::PresetRoof => (0, 0, 12, true),
+                _ => (0, 28, -3, true),
+            };
+            set_val(O::AttachX, x);
+            set_val(O::AttachY, y);
+            set_val(O::AttachZ, z);
+            crate::act::attach_selected(g, veh)?;
+            say(g, "Objet attaché");
         }
         O::RandomPaint => {
             let n = crate::lsc::random_paint(g, more::veh_h(g)?)?;
@@ -795,6 +988,14 @@ fn libm_sin(x: f32) -> f32 {
     }
     let x2 = x * x;
     x * (1.0 - x2 / 6.0 * (1.0 - x2 / 20.0 * (1.0 - x2 / 42.0 * (1.0 - x2 / 72.0))))
+}
+
+pub fn sin(x: f32) -> f32 {
+    libm_sin(x)
+}
+
+pub fn cos(x: f32) -> f32 {
+    libm_cos(x)
 }
 
 fn libm_cos(x: f32) -> f32 {

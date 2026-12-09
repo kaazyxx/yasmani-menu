@@ -88,10 +88,37 @@ pub struct Spooner {
     typed: Option<Model>,
 }
 
+/// The spooner's state, for the second-pass pages (attachments, saved maps, scale).
+static LIVE: crate::more::Shared<Option<Rc<RefCell<State>>>> = crate::more::Shared(RefCell::new(None));
+
+/// The selected placed entity.
+pub fn selected() -> Option<ScriptHandle> {
+    let l = LIVE.0.borrow();
+    let st = l.as_ref()?.borrow();
+    st.selected.and_then(|i| st.placed.get(i)).map(|p| p.h)
+}
+
+/// Every placed entity: (handle, model, rotation in degrees, frozen).
+pub fn placed() -> Vec<(ScriptHandle, Model, Vec3, bool)> {
+    let l = LIVE.0.borrow();
+    l.as_ref().map_or_else(Vec::new, |s| s.borrow().placed.iter().map(|p| (p.h, p.model, p.rot, p.frozen)).collect())
+}
+
+/// Adds an entity placed elsewhere (saved maps) and selects it.
+pub fn track(h: ScriptHandle, model: Model, rot: Vec3, frozen: bool) {
+    if let Some(s) = LIVE.0.borrow().as_ref() {
+        let mut st = s.borrow_mut();
+        st.placed.push(Placed { h, model, rot, frozen });
+        st.selected = Some(st.placed.len() - 1);
+    }
+}
+
 impl Default for Spooner {
     fn default() -> Self {
+        let st = Rc::new(RefCell::new(State { step: 1, ..State::default() }));
+        *LIVE.0.borrow_mut() = Some(st.clone());
         Self {
-            st: Rc::new(RefCell::new(State { step: 1, ..State::default() })),
+            st,
             keys_task: None,
             candidates: Vec::new(),
             typed: None,
@@ -241,6 +268,7 @@ impl Spooner {
             ),
             Row::action("Pas").detail(step_label(st.step)).description("Taille d'un déplacement et d'une rotation."),
             Row::action("Tout supprimer").description("Supprime tous les objets placés avec l'éditeur."),
+            Row::submenu("Attaches, échelle et cartes").description("Attacher l'objet sélectionné à toi ou à ton véhicule, échelle, scènes sauvegardées."),
         ];
         Page::new(SPOONER, "Éditeur d'objets", rows)
     }
@@ -343,6 +371,11 @@ impl Spooner {
     /// Handles this module's pages. `true` when the event was one of them.
     pub fn event(&mut self, g: &Game<'_>, menu: &mut Menu, event: &Event) -> Result<bool> {
         match event {
+            Event::Selected { page: SPOONER, row: 6 } => {
+                if let Some(p) = crate::more::build(g, crate::more::P_ATTACH) {
+                    menu.push(p);
+                }
+            }
             Event::Selected { page: SPOONER, row: ROW_PICK } => {
                 let rows = self.pick_rows(g);
                 menu.push(Page::new(PICK, "Objets chargés", rows));
