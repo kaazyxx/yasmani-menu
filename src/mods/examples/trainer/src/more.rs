@@ -182,6 +182,9 @@ opts! {
     VehGravity, VehGravityReset, Siren, LightMult,
     // Teleport: places.
     SubPlaces, PlaceWaypoint, PeakJump,
+    // Appearance: body, wardrobe, walk, voice, gym.
+    SubBody, SubWardrobe, SubWalk, SubVoice, VoiceType, VoiceNow, VoiceRandom, AnimalWarn, SubGym, GymWeight, GymMuscle,
+    GymCardio, GymFocus, GymRead, GymMax, ModelOutfitRandom, VoiceAuto, AnimalAttack, StripNearbyAuto, RandomNearbyOutfits, LockSkin,
 }
 
 const N: usize = ALL.len();
@@ -780,6 +783,8 @@ pub const P_RADIO: u32 = 130;
 pub const P_WATER: u32 = 131;
 pub const P_GRAVITY: u32 = 132;
 pub const P_VISUALS: u32 = 133;
+pub const P_VOICE: u32 = 134;
+pub const P_GYM: u32 = 135;
 
 use O::*;
 
@@ -799,9 +804,12 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
         ]),
         P_ACTIONS => ("Actions du joueur", &[Clean, HandsUp, Cower, StopTasks, Hop, ExtinguishMe, Suicide]),
         P_LOOK => ("Apparence et garde-robe", &[
-            SubCharacter, SubSkins, SubAnimals, BecomeNearest, RandomSkin, TakeNearestOutfit, StripNearby, SubOutfits, SaveOutfit,
-            RestoreModel,
+            SubCharacter, SubSkins, SubAnimals, SubWardrobe, SubBody, SubWalk, SubVoice, SubGym, BecomeNearest, RandomSkin,
+            TakeNearestOutfit, ModelOutfitRandom, RandomNearbyOutfits, StripNearby, StripNearbyAuto, SubOutfits, SaveOutfit,
+            RestoreModel, LockSkin,
         ]),
+        P_VOICE => ("Voix et cris", &[VoiceType, VoiceNow, VoiceRandom, VoiceAuto, AnimalWarn, AnimalAttack]),
+        P_GYM => ("Salle de sport et forme", &[GymRead, GymWeight, GymMuscle, GymCardio, GymFocus, GymMax]),
         crate::VEHICLE => ("Véhicule", &[
             SubDoors, SubLights, SubStunts, SubAutopilot, Wash, AutoRepair, Indestructible, BulletproofTyres, BurstTyres, FixTyres,
             Seatbelt, VehNoGravity, VehInvisible, VehOpacity, StopDead, BoostSpeed, PowerPercent, MaxSpeed, Burnout, Handbrake,

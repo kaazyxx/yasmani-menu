@@ -162,9 +162,12 @@ pub enum F {
     StatGet,
     StatSet,
     StatGate,
+    EntityFromId,
+    SetParam,
+    PedC2E,
 }
 
-const SIGS: [(u32, [u8; 16]); 39] = [
+const SIGS: [(u32, [u8; 16]); 42] = [
     (0x00FE83B0, [0x89, 0xC8, 0x25, 0x00, 0x00, 0x3E, 0x00, 0x3D, 0x00, 0x00, 0x06, 0x00, 0x75, 0x34, 0x81, 0xE1]),
     (0x0075E940, [0x56, 0x48, 0x83, 0xEC, 0x20, 0x48, 0xB8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0xFF, 0x44]),
     (0x0075F0E0, [0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x89, 0xCE, 0x89, 0xD1, 0x4C, 0x89, 0xC7, 0xE8, 0xDD]),
@@ -204,10 +207,13 @@ const SIGS: [(u32, [u8; 16]); 39] = [
     (0x00CA3610, [0x56, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x89, 0xCE, 0x48, 0x8B, 0x0D, 0x79, 0xF9, 0xC7, 0x09, 0x48]),
     (0x0332F990, [0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x89, 0xCB, 0x48, 0x8B, 0x0D, 0xF7, 0x35, 0x5F]),
     (0x04EDD480, [0x8A, 0x05, 0x3A, 0xB3, 0x68, 0x03, 0xC3, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC]),
+    (0x04D9FA40, [0x48, 0x83, 0xEC, 0x28, 0xE8, 0x17, 0x00, 0x00, 0x00, 0x48, 0x85, 0xC0, 0x74, 0x09, 0x48, 0x8B]),
+    (0x04F95310, [0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x58]),
+    (0x04DD79F0, [0x89, 0xC8, 0x25, 0x00, 0x00, 0x3E, 0x00, 0x3D, 0x00, 0x00, 0x06, 0x00, 0x75, 0x3A, 0x81, 0xE1]),
 ];
 
 /// 0 unknown, 1 bound, 2 refused (bytes differ).
-static STATE: [AtomicU8; 39] = [const { AtomicU8::new(0) }; 39];
+static STATE: [AtomicU8; 42] = [const { AtomicU8::new(0) }; 42];
 
 /// The run-time address of `f` when its bytes are the expected ones.
 pub fn addr(f: F) -> Option<usize> {
@@ -909,4 +915,160 @@ pub fn stat_set(base_h: u32, perm: u32, prefix: u32, value: i32) -> bool {
     }
     set(&id, value, 1);
     true
+}
+
+// ---- Body controls (Kerosene's method) ------------------------------------------------------------
+//
+// A ped's body is shaped by named float controls in a parameter store: ECS id (+0x9C) -> entity
+// (0x04D9FA40) -> component slots picked by three type indices (globals 0x0ABC3B18, 0x099A9FE8,
+// 0x0A95DF30) -> store; controls at +0x20 (12-byte entries {id, type, .., slot u16 at +0xA}), count at
+// +0x50, values by slot at +0x68; body controls have type 0x2DEEFADD; the game's setter 0x04F95310
+// (store, id, value) writes one. From ACDevkit/Kerosene `src/bodyshape.cpp` (MIT), itself from the
+// Modmee Character Editor (GPL-3.0) built on KLVS and Z-ROX's research (credit: "KLVS and Z-ROX").
+
+const BODY_DOF: u32 = 0x2DEE_FADD;
+
+fn component(obj: usize, ty: usize) -> Option<usize> {
+    for k in 0..6 {
+        let s = rd::<u8>(obj + 0x18 + ty * 6 + k)?;
+        if s != 0x1E {
+            return rd::<usize>(obj + 0xA0 + s as usize * 8).filter(|&p| ptr_ok(p));
+        }
+    }
+    None
+}
+
+/// The body parameter store of a ped.
+pub fn body_store(g: &Game<'_>, h: ScriptHandle) -> Option<usize> {
+    let p = ped(g, h)?;
+    let ent_of = fnp!(F::EntityFromId, extern "C" fn(u32) -> usize)?;
+    addr(F::SetParam)?;
+    let id = ent_id(p).filter(|&i| i != 0)?;
+    let ent = ent_of(id);
+    if !ptr_ok(ent) {
+        return None;
+    }
+    let b = base();
+    let (t3, t1, t2) = (rd::<u8>(b + 0x0ABC_3B18)?, rd::<u8>(b + 0x099A_9FE8)?, rd::<u8>(b + 0x0A95_DF30)?);
+    let x = component(ent, t3 as usize)?;
+    let obj = rd::<usize>(x + 8).filter(|&o| ptr_ok(o))?;
+    let a = component(obj, t1 as usize)?;
+    let c = rd::<usize>(a + 0x18).filter(|&c| ptr_ok(c))?;
+    let i = rd::<u8>(c + 0xC0 + t2 as usize).filter(|&i| i != 0xFF)?;
+    rd::<usize>(c + 0x10 + i as usize * 8).filter(|&s| ptr_ok(s))
+}
+
+/// The body controls of a store with their current value (when the store has one).
+pub fn body_values(store: usize) -> Vec<(u32, Option<f32>)> {
+    let mut out = Vec::new();
+    let (Some(list), Some(n)) = (rd::<usize>(store + 0x20), rd::<u32>(store + 0x50)) else { return out };
+    if n == 0 || n > 50_000 || !ptr_ok(list) {
+        return out;
+    }
+    let frame = rd::<usize>(store + 0x68).unwrap_or(0);
+    for k in 0..n as usize {
+        let (Some(id), Some(ty), Some(slot)) = (rd::<u32>(list + k * 12), rd::<u32>(list + k * 12 + 4), rd::<u16>(list + k * 12 + 0xA)) else {
+            break;
+        };
+        if ty != BODY_DOF {
+            continue;
+        }
+        let v = if ptr_ok(frame) { rd::<f32>(frame + slot as usize * 4).filter(|v| v.is_finite()) } else { None };
+        out.push((id, v));
+    }
+    out
+}
+
+/// Writes one body control (the game's setter).
+pub fn body_set(store: usize, id: u32, value: f32) -> bool {
+    let Some(f) = fnp!(F::SetParam, extern "C" fn(usize, u32, f32)) else { return false };
+    if !value.is_finite() || !ptr_ok(store) {
+        return false;
+    }
+    f(store, id, value.clamp(-0.5, 1.5));
+    true
+}
+
+/// Whether the ped is Jason (Some(false)) or Lucia (Some(true)); None for anyone else.
+pub fn protagonist(g: &Game<'_>, h: ScriptHandle) -> Option<bool> {
+    let p = ped(g, h)?;
+    let male = fnp!(F::ProtagMale, extern "C" fn(usize) -> u8)?;
+    let female = fnp!(F::ProtagFemale, extern "C" fn(usize) -> u8)?;
+    if female(p) != 0 {
+        Some(true)
+    } else if male(p) != 0 {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// Body size: rows 1 and 2 of the ped's matrices hold "size - 1" in their w slots (+0x1C, +0x2C) in the
+/// entity matrix and three more the ped owns (Kerosene `sizeSet`). The game puts them back: hold it.
+pub fn body_size(g: &Game<'_>, h: ScriptHandle, size: f32) -> bool {
+    let Some(p) = ped(g, h) else { return false };
+    let Some(pm) = rd::<[f32; 16]>(p + 0x40) else { return false };
+    let want = size - 1.0;
+    if !want.is_finite() || !(-0.1..=0.25).contains(&want) {
+        return false;
+    }
+    let oa = rd::<usize>(p + 0x28).unwrap_or(0);
+    let ob = rd::<usize>(p + 0x38).unwrap_or(0);
+    let mats = [p + 0x40, if ptr_ok(oa) { oa + 0x160 } else { 0 }, if ptr_ok(oa) { oa + 0x1E0 } else { 0 }, if ptr_ok(ob) { ob + 0x50 } else { 0 }];
+    let mut wrote = false;
+    for m in mats {
+        if m == 0 {
+            continue;
+        }
+        let Some(x) = rd::<[f32; 16]>(m) else { continue };
+        let (w1, w2) = (x[7], x[11]);
+        if !w1.is_finite() || !w2.is_finite() || w1.abs() > 0.3 || w2.abs() > 0.3 || (w1 - w2).abs() > 1e-5 {
+            continue;
+        }
+        if (x[12] - pm[12]).abs() > 1.0 || (x[13] - pm[13]).abs() > 1.0 || (x[14] - pm[14]).abs() > 1.0 {
+            continue;
+        }
+        if (w1 - want).abs() < 1e-5 {
+            continue;
+        }
+        wrote |= wr::<f32>(m + 0x1C, want) && wr::<f32>(m + 0x2C, want);
+    }
+    wrote
+}
+
+/// The ped's own body size (1 + the w slot of its entity matrix).
+pub fn body_size_now(g: &Game<'_>, h: ScriptHandle) -> Option<f32> {
+    let p = ped(g, h)?;
+    let m = rd::<[f32; 16]>(p + 0x40)?;
+    (m[7].is_finite() && m[7].abs() <= 0.3 && (m[7] - m[11]).abs() <= 1e-5).then(|| 1.0 + m[7])
+}
+
+// ---- Walk style (the u32 the walk-style native writes) ----------------------------------------------
+
+/// A ped's walk style: `_SET_PED_WALK_STYLE` 0x8FF7D24E3A0C8899 stores its hash at +0x1610 of the
+/// component 0x04DD79F0 returns for the ped's ECS id (handler 0x04BDAA60 -> 0x04BDFEB0). 0: default.
+pub fn walk_style(g: &Game<'_>, h: ScriptHandle) -> Option<u32> {
+    let p = ped(g, h)?;
+    let comp = fnp!(F::PedC2E, extern "C" fn(u32) -> usize)?;
+    let c = comp(ent_id(p)?);
+    if !ptr_ok(c) {
+        return None;
+    }
+    rd::<u32>(c + 0x1610)
+}
+
+/// Outfits of the ped's model, collected through the game's own random pick (nothing applied).
+pub fn model_outfits(g: &Game<'_>, h: ScriptHandle, tries: usize) -> Vec<u32> {
+    let mut out: Vec<u32> = Vec::new();
+    let Some((_, model_id, _)) = metaped(g, h) else { return out };
+    let Some(random) = fnp!(F::OutfitRandom, extern "C" fn(*mut OutfitHandle, u32, usize)) else { return out };
+    for _ in 0..tries {
+        let mut hd = OutfitHandle::default();
+        random(&mut hd, model_id, 0);
+        if hd.outfit != 0 && !out.contains(&hd.outfit) {
+            out.push(hd.outfit);
+        }
+    }
+    out.sort_unstable();
+    out
 }

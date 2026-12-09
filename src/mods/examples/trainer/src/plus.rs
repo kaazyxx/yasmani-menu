@@ -67,7 +67,60 @@ pub fn def(o: O) -> Def {
         SubPlaces => d("Lieux (1 414 lieux nommés)", "Par région et catégorie, ou recherche. Entrée : y aller.", K::Sub(P_PLACES), &[]),
         PlaceWaypoint => d("Lieux : poser un repère au lieu d'y aller", "Choisir un lieu pose le repère de la carte dessus.", t, &[]),
         PeakJump => d("Saut du sommet (900 m)", "Te place 900 m plus haut.", a, &[]),
+        SubBody => d("Corps et morphologie", "Graisse, muscle, 36 zones, taille, préréglages (Jason / Lucia).", K::Sub(crate::looks::P_BODY), &[]),
+        SubWardrobe => d("Garde-robe pièce par pièce", "Chaque vêtement, coiffure, maquillage et tatouage du jeu, avec ses variantes.", K::Sub(crate::looks::P_WARD), &[]),
+        SubWalk => d("Démarches", "Analyser, copier, choisir une démarche.", K::Sub(crate::looks::P_WALK), &[]),
+        SubVoice => d("Voix et cris", "Cris, douleur, grognement d'animal.", K::Sub(more::P_VOICE), &[]),
+        VoiceType => d("Type de cri (0..20)", "Gauche / droite puis Entrée : ton personnage crie.", K::Val(spec(0, 20, 1, 0, Show::Int(""))), &[PLAY_PAIN]),
+        VoiceNow => d("Crier maintenant", "Le cri choisi ci-dessus.", a, &[PLAY_PAIN]),
+        VoiceRandom => d("Cri au hasard", "", a, &[PLAY_PAIN]),
+        AnimalWarn => d("Grogner / rugir (animal)", "En animal : un avertissement à la personne la plus proche.", a, &[TASK_COMBAT_ANIMAL_WARN]),
+        SubGym => d("Salle de sport et forme", "Niveaux de poids, muscle, cardio et concentration (1..5).", K::Sub(more::P_GYM), &[]),
+        GymRead => d("Lire les niveaux actuels", "Les niveaux de Jason ou de Lucia.", a, &[]),
+        GymWeight => d("Niveau de poids (1..5)", "Gauche / droite puis Entrée pour écrire (la sauvegarde le garde).", K::Val(spec(1, 5, 1, 3, Show::Int(""))), &[]),
+        GymMuscle => d("Niveau de muscle (1..5)", "", K::Val(spec(1, 5, 1, 3, Show::Int(""))), &[]),
+        GymCardio => d("Niveau de cardio (1..5)", "", K::Val(spec(1, 5, 1, 3, Show::Int(""))), &[]),
+        GymFocus => d("Niveau de concentration (1..5)", "", K::Val(spec(1, 5, 1, 3, Show::Int(""))), &[]),
+        GymMax => d("Tout au maximum (niveau 5)", "Les quatre niveaux à 5.", a, &[]),
+        VoiceAuto => d("Cris automatiques", "Un cri au hasard toutes les 8 secondes (un grognement en animal).", t, &[PLAY_PAIN]),
+        AnimalAttack => d("Attaque d'animal sur la touche d'attaque", "En animal : la touche d'attaque charge la personne la plus proche.", t, &[TASK_COMBAT_ANIMAL_CHARGE_PED]),
+        StripNearbyAuto => d("Déshabiller les PNJ (continu)", "Les gens autour (15 m) perdent leurs vêtements en permanence.", t, &[]),
+        LockSkin => d("Garder ce personnage en permanence", "Si le jeu remet ton personnage (cinématique, mission), tu redeviens celui-ci.", t, &[]),
+        RandomNearbyOutfits => d("Tenues aléatoires des PNJ proches", "Chaque personne à 30 m prend une tenue au hasard de son modèle.", a, &[]),
+        ModelOutfitRandom => d("Tenue aléatoire du modèle (jeu)", "Une des tenues que le jeu prévoit pour ton modèle.", a, &[]),
         _ => d("?", "", a, &[]),
+    }
+}
+
+/// `(ped, i32 type, f32, bool)`: handler 0x04BF2E40 reads cells 2, 3 (+0x18) and 4 (+0x20).
+pub const PLAY_PAIN: u64 = 0xFC75_A313_4365_1E99;
+/// `(animal, target, any, bool)`.
+pub const TASK_COMBAT_ANIMAL_CHARGE_PED: u64 = 0x3066_0C97_11C5_5BEB;
+/// `(animal, target, i32 ms)`.
+pub const TASK_COMBAT_ANIMAL_WARN: u64 = 0x8499_F169_069F_0C2A;
+
+/// Gym levels: stat "current level" of each fitness track, scoped by character (chiev-vi, from Menyoo
+/// DX12 v3.1.0's MIT rvas.json): weight, muscle, cardio, focus.
+const STAT_CURRENT_LEVEL: u32 = 0x29BF_0DEE;
+const GYM_TRACKS: [u32; 4] = [0x9C0E_774C, 0xBA36_579A, 0x151F_A137, 0xE391_E9E5];
+const SCOPE_JASON: u32 = 0x2535_0E5C; // joaat("charjason")
+const SCOPE_LUCIA: u32 = 0xB363_4B85; // joaat("charlucia")
+
+fn gym_scope(g: &Game<'_>) -> Result<u32> {
+    let h = me_h(g)?;
+    match raw::protagonist(g, h) {
+        Some(true) => Ok(SCOPE_LUCIA),
+        Some(false) => Ok(SCOPE_JASON),
+        None => Err(Error::Refused("joue Jason ou Lucia")),
+    }
+}
+
+fn gym_write(g: &Game<'_>, k: usize, v: i32) -> Result<()> {
+    let scope = gym_scope(g)?;
+    if raw::stat_set(STAT_CURRENT_LEVEL, GYM_TRACKS[k], scope, v.clamp(1, 5)) {
+        Ok(())
+    } else {
+        Err(Error::Refused("le jeu n'accepte pas d'écriture de stat maintenant"))
     }
 }
 
@@ -82,6 +135,10 @@ pub fn ready(g: &Game<'_>, o: O) -> bool {
         VehGravity | VehGravityReset => raw::has(&[F::EngineComp, F::Gravity]),
         Siren => raw::has(&[F::EngineComp, F::Siren]),
         LightMult => raw::has(&[F::EngineComp, F::LightMult]),
+        GymRead | GymWeight | GymMuscle | GymCardio | GymFocus | GymMax => raw::has(&[F::StatValid, F::StatGet, F::StatSet, F::ProtagMale]),
+        ModelOutfitRandom => raw::has(&[F::OutfitRandom, F::OutfitApply, F::MetapedData]),
+        SubWardrobe => raw::has(&[F::LookupItem, F::MetapedData, F::MetapedType]),
+        SubBody => raw::has(&[F::EntityFromId, F::SetParam]),
         _ => true,
     }
 }
@@ -99,6 +156,10 @@ static MOON_UNTIL: AtomicU64 = AtomicU64::new(0);
 static LAST_FRAME: AtomicU64 = AtomicU64::new(0);
 static STEP_AT: AtomicU64 = AtomicU64::new(0);
 static FX_ON: AtomicBool = AtomicBool::new(false);
+static VOICE_AT: AtomicU64 = AtomicU64::new(0);
+static LOCKED_MODEL: AtomicU64 = AtomicU64::new(0);
+static LOCK_AT: AtomicU64 = AtomicU64::new(0);
+static STRIP_AT: AtomicU64 = AtomicU64::new(0);
 
 const GRAPPLE_KEY: yasmani::Key = yasmani::Key::G;
 
@@ -108,6 +169,13 @@ fn me_h(g: &Game<'_>) -> Result<yasmani::ScriptHandle> {
 
 fn unavailable() -> Error {
     Error::Refused(UNAVAILABLE)
+}
+
+fn pain(g: &Game<'_>, kind: i32) -> Result<()> {
+    let mut a = yasmani::commands::Args::new();
+    a.handle(me_h(g)?).i32(kind).f32(0.0).bool(false);
+    crate::extras::call(g, PLAY_PAIN, &a, 0).ok_or_else(unavailable)?;
+    Ok(())
 }
 
 fn sea(g: &Game<'_>, m: i32) -> Result<()> {
@@ -142,6 +210,13 @@ fn veh_engine(g: &Game<'_>, what: raw::Engine) -> Result<()> {
 /// Toggles with their own switch: `Ok(true)` handled here.
 pub fn switch(g: &Game<'_>, o: O, want: bool) -> Result<bool> {
     match o {
+        O::LockSkin => {
+            let m = g.player()?.model()?;
+            LOCKED_MODEL.store(if want { m.hash() } else { 0 }, Relaxed);
+            set_on(o, want);
+            say(g, &format!("Personnage permanent : {}", if want { "activé" } else { "désactivé" }));
+            Ok(true)
+        }
         O::Siren => {
             veh_engine(g, raw::Engine::Siren(want))?;
             set_on(o, want);
@@ -203,6 +278,12 @@ pub fn apply(g: &Game<'_>, o: O, v: i32, chosen: bool) -> Result<()> {
         O::WaveStrength => {
             more::f32_only(g, WATER_OVERRIDE_SET_STRENGTH, v as f32);
         }
+        O::VoiceType if chosen => pain(g, v)?,
+        O::GymWeight | O::GymMuscle | O::GymCardio | O::GymFocus if chosen => {
+            let k = o as usize - O::GymWeight as usize;
+            gym_write(g, k, v)?;
+            say(g, &format!("{} : {v}", more::label(o)));
+        }
         _ => {}
     }
     Ok(())
@@ -253,6 +334,50 @@ pub fn act(g: &Game<'_>, o: O) -> Result<()> {
             set_val(O::VehGravity, 98);
             say(g, "Gravité du véhicule : celle du monde");
         }
+        O::VoiceNow => pain(g, val(O::VoiceType))?,
+        O::VoiceRandom => pain(g, more::rand(g, 14) as i32)?,
+        O::AnimalWarn => {
+            let me = g.player()?;
+            let target = g.nearby_peds(30.0)?.into_iter().find(|p| p.entity() != me.entity()).ok_or(Error::NotFound)?;
+            let mut a = yasmani::commands::Args::new();
+            a.handle(me.entity().handle()?).handle(target.entity().handle()?).i32(4000);
+            crate::extras::call(g, TASK_COMBAT_ANIMAL_WARN, &a, 0).ok_or_else(unavailable)?;
+        }
+        O::GymRead => {
+            let scope = gym_scope(g)?;
+            let mut got = [0i32; 4];
+            for (k, t) in GYM_TRACKS.iter().enumerate() {
+                got[k] = raw::stat_get(STAT_CURRENT_LEVEL, *t, scope).ok_or_else(unavailable)?;
+                if (1..=5).contains(&got[k]) {
+                    set_val([O::GymWeight, O::GymMuscle, O::GymCardio, O::GymFocus][k], got[k]);
+                }
+            }
+            say(g, &format!("Poids {}, muscle {}, cardio {}, concentration {}", got[0], got[1], got[2], got[3]));
+        }
+        O::GymMax => {
+            for k in 0..4 {
+                gym_write(g, k, 5)?;
+            }
+            say(g, "Forme au maximum (5)");
+        }
+        O::RandomNearbyOutfits => {
+            let me = g.player()?;
+            let mut n = 0;
+            for p in g.nearby_peds(30.0)? {
+                if p.entity() == me.entity() {
+                    continue;
+                }
+                if let Ok(h) = p.entity().handle() {
+                    n += (raw::apply_outfit(g, h, 0, false) == Some(true)) as usize;
+                }
+            }
+            say(g, &format!("{n} tenue(s) changée(s)"));
+        }
+        O::ModelOutfitRandom => match raw::apply_outfit(g, me_h(g)?, 0, true) {
+            Some(true) => say(g, "Tenue aléatoire du modèle"),
+            Some(false) => say(g, "Aucune tenue pour ce modèle"),
+            None => return Err(unavailable()),
+        },
         O::PeakJump => {
             let p = more::here(g)?;
             more::go(g, p + Vec3::new(0.0, 0.0, 900.0))?;
@@ -275,6 +400,19 @@ pub fn hold(g: &Game<'_>, o: O, frame: bool) {
         O::PlayerLowGravity => low_gravity(g),
         O::ZeroGFloat => zero_g(g),
         O::Drunk => drunk(g),
+        O::AnimalAttack => {
+            if controls::just_pressed(g, controls::ATTACK) {
+                if let (Ok(me), Ok(h)) = (g.player(), me_h(g)) {
+                    if let Some(t) = g.nearby_peds(20.0).ok().and_then(|v| v.into_iter().find(|p| p.entity() != me.entity())) {
+                        if let Ok(th) = t.entity().handle() {
+                            let mut a = yasmani::commands::Args::new();
+                            a.handle(h).handle(th).i32(0).bool(false);
+                            crate::extras::call(g, TASK_COMBAT_ANIMAL_CHARGE_PED, &a, 0);
+                        }
+                    }
+                }
+            }
+        }
         _ => {}
     }
 }
@@ -291,6 +429,31 @@ pub fn tick(g: &Game<'_>, frame: bool) {
             WOBBLE_UNTIL.store(0, Relaxed);
             if !on(O::Drunk) && FX_ON.swap(false, Relaxed) {
                 g.clear_timecycle_modifier();
+            }
+        }
+        let locked = LOCKED_MODEL.load(Relaxed);
+        if on(O::LockSkin) && locked != 0 && now.saturating_sub(LOCK_AT.load(Relaxed)) > 2000 {
+            LOCK_AT.store(now, Relaxed);
+            if let Ok(m) = g.player().and_then(|p| p.model()) {
+                if m.hash() != locked {
+                    let _ = g.set_player_model(yasmani::Model::from_hash(locked));
+                }
+            }
+        }
+        if on(O::VoiceAuto) && now.saturating_sub(VOICE_AT.load(Relaxed)) > 8000 {
+            VOICE_AT.store(now, Relaxed);
+            let _ = pain(g, more::rand(g, 14) as i32);
+        }
+        if on(O::StripNearbyAuto) && now.saturating_sub(STRIP_AT.load(Relaxed)) > 2000 {
+            STRIP_AT.store(now, Relaxed);
+            if let Ok(me) = g.player() {
+                for p in g.nearby_peds(15.0).unwrap_or_default() {
+                    if p.entity() != me.entity() {
+                        if let Ok(h) = p.entity().handle() {
+                            let _ = raw::strip(g, h);
+                        }
+                    }
+                }
             }
         }
         if MOON_UNTIL.load(Relaxed) != 0 && now > MOON_UNTIL.load(Relaxed) {

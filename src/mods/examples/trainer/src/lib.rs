@@ -48,11 +48,13 @@ mod extras;
 mod more;
 mod ped_names;
 mod lists;
+mod looks;
 mod places;
 mod plus;
 mod preset_names;
 mod raw;
 mod spooner;
+mod wardrobe_data;
 
 use alloc::string::String;
 use alloc::vec::Vec;
