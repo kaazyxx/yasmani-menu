@@ -88,9 +88,44 @@ pub fn def(o: O) -> Def {
         LockSkin => d("Garder ce personnage en permanence", "Si le jeu remet ton personnage (cinématique, mission), tu redeviens celui-ci.", t, &[]),
         RandomNearbyOutfits => d("Tenues aléatoires des PNJ proches", "Chaque personne à 30 m prend une tenue au hasard de son modèle.", a, &[]),
         ModelOutfitRandom => d("Tenue aléatoire du modèle (jeu)", "Une des tenues que le jeu prévoit pour ton modèle.", a, &[]),
+        SubLsc => d("Atelier (mod shop)", "Chaque catégorie de pièces du véhicule : peinture, néons, roues, vitres, livrées, plaques, performances...", K::Sub(crate::lsc::P_LSC), &[]),
+        InfiniteFuel => d("Carburant infini", "Le réservoir reste plein.", t, &[crate::lsc::SET_MIN_PETROL_FRACTION]),
+        Refuel => d("Faire le plein", "", a, &[crate::lsc::SET_PETROL_FRACTION]),
+        FuelBurn => d("Consommation de carburant", "100 % : normale ; 0 : aucune ; jusqu'à 300 %.", K::Val(spec(0, 300, 25, 100, Show::Int(" %"))), &[crate::lsc::PETROL_CAP_LEVEL, crate::lsc::SET_PETROL_FRACTION]),
+        FuelShow => d("Niveau de carburant", "Le réservoir du véhicule.", a, &[crate::lsc::PETROL_CAP_LEVEL]),
+        DriveOnWater => d("Rouler sur l'eau", "Le véhicule reste à la surface de l'eau.", t, &[GET_WATER_HEIGHT]),
+        VehGlide => d("Planer (véhicule)", "En l'air, maintiens Saut / frein à main : la chute ralentit.", t, &[]),
+        VehFly => d("Véhicule volant", "Accélère : le véhicule vole vers où regarde la caméra.", t, &[]),
+        VehWeapons => d("Armes du véhicule (klaxon)", "Le klaxon tire une explosion devant le véhicule.", t, &[]),
+        PaintGun => d("Pistolet à peinture", "Tirer sur un véhicule lui donne une peinture au hasard (articles du jeu).", t, &[crate::extras::n::IS_PED_SHOOTING]),
+        RandomPaint => d("Peinture au hasard", "Une peinture du jeu au hasard pour chaque couche (principale, secondaire, nacrée).", a, &[]),
+        VehWet => d("Brillance (humidité) de la carrosserie", "0 : sèche ; 1,0 : mouillée et brillante.", K::Val(spec(0, 10, 1, 0, Show::Tenth(""))), &[SET_VEHICLE_WET_LEVEL]),
+        AutoTracker => d("Retirer les traceurs automatiquement", "Chaque véhicule où tu montes perd ses traceurs.", t, &[]),
+        AutoFlip => d("Remise sur roues automatique", "Le véhicule se retourne seul s'il est sur le toit.", t, &[]),
+        BulletproofInside => d("Pare-balles dans un véhicule", "Les balles ne te touchent plus quand tu es dans un véhicule.", t, &[]),
+        VehDirt => d("Saleté / boue du véhicule", "0 : propre ; 15 : couvert de boue.", K::Val(spec(0, 15, 1, 0, Show::Int(""))), &[SET_VEHICLE_DIRT_LEVEL]),
+        ExplodeLookedAt => d("Faire exploser le véhicule visé", "Le véhicule que tu regardes (200 m).", a, &[]),
+        PilotStyle => d("Style de conduite", "Comment le pilote automatique conduit.", K::Val(names(0, DRIVE_STYLE_NAMES)), &[]),
+        SubClasses => d("Véhicules par catégorie", "Les catégories du jeu : supercars, motos, bateaux, avions...", K::Sub(crate::lsc::P_CLASSES), &[]),
+        SubSavedVeh => d("Véhicules sauvegardés", "Sauvegarde le véhicule actuel avec ses pièces ; refais-le apparaître.", K::Sub(crate::lsc::P_SAVED_VEH), &[]),
         _ => d("?", "", a, &[]),
     }
 }
+
+/// `(vehicle, f32 0..15)`.
+pub const SET_VEHICLE_DIRT_LEVEL: u64 = 0x116E_A2F5_8A73_CB9F;
+const DRIVE_STYLE_NAMES: &[&str] = &["Normal (jeu)", "Évite le trafic", "Pressé", "Ignore les feux", "Agressif"];
+const DRIVE_STYLES: [u32; 5] = [0x0010_4083, 0x000C_0024, 0x400C_0025, 0x002C_0025, 0x000C_023C];
+
+/// The autopilot's driving style (the game's flag sets).
+pub fn driving_style() -> yasmani::DrivingStyle {
+    yasmani::DrivingStyle(DRIVE_STYLES[(val(O::PilotStyle) as usize).min(4)])
+}
+
+/// `(vector3 at, f32* height) -> bool`: handler 0x04A879A0.
+pub const GET_WATER_HEIGHT: u64 = 0xD77E_C096_0357_4DC0;
+/// `(vehicle, f32)`: handler 0x04A94E90.
+pub const SET_VEHICLE_WET_LEVEL: u64 = 0x9042_E078_A554_4F60;
 
 /// `(ped, i32 type, f32, bool)`: handler 0x04BF2E40 reads cells 2, 3 (+0x18) and 4 (+0x20).
 pub const PLAY_PAIN: u64 = 0xFC75_A313_4365_1E99;
@@ -157,6 +192,9 @@ static LAST_FRAME: AtomicU64 = AtomicU64::new(0);
 static STEP_AT: AtomicU64 = AtomicU64::new(0);
 static FX_ON: AtomicBool = AtomicBool::new(false);
 static VOICE_AT: AtomicU64 = AtomicU64::new(0);
+static TRACK_AT: AtomicU64 = AtomicU64::new(0);
+static BP_INSIDE: AtomicBool = AtomicBool::new(false);
+const HORN: controls::Control = controls::Control::named("INPUT_VEH_HORN");
 static LOCKED_MODEL: AtomicU64 = AtomicU64::new(0);
 static LOCK_AT: AtomicU64 = AtomicU64::new(0);
 static STRIP_AT: AtomicU64 = AtomicU64::new(0);
@@ -217,6 +255,19 @@ pub fn switch(g: &Game<'_>, o: O, want: bool) -> Result<bool> {
             say(g, &format!("Personnage permanent : {}", if want { "activé" } else { "désactivé" }));
             Ok(true)
         }
+        O::InfiniteFuel => {
+            crate::lsc::INFINITE_FUEL.store(want, Relaxed);
+            set_on(o, want);
+            if !want {
+                if let Ok(v) = more::veh_h(g) {
+                    let mut a = yasmani::commands::Args::new();
+                    a.handle(v).f32(0.0);
+                    crate::extras::call(g, crate::lsc::SET_MIN_PETROL_FRACTION, &a, 0);
+                }
+            }
+            say(g, &format!("Carburant infini : {}", if want { "activé" } else { "désactivé" }));
+            Ok(true)
+        }
         O::Siren => {
             veh_engine(g, raw::Engine::Siren(want))?;
             set_on(o, want);
@@ -233,6 +284,13 @@ pub fn release(g: &Game<'_>, o: O) {
         O::Drunk => {
             if FX_ON.swap(false, Relaxed) {
                 g.clear_timecycle_modifier();
+            }
+        }
+        O::BulletproofInside => {
+            if BP_INSIDE.swap(false, Relaxed) {
+                if let Ok(me) = g.player() {
+                    let _ = me.set_proof(yasmani::DamageType::BULLET, false);
+                }
             }
         }
         O::ZeroGFloat => {
@@ -279,6 +337,17 @@ pub fn apply(g: &Game<'_>, o: O, v: i32, chosen: bool) -> Result<()> {
             more::f32_only(g, WATER_OVERRIDE_SET_STRENGTH, v as f32);
         }
         O::VoiceType if chosen => pain(g, v)?,
+        O::VehWet => {
+            let mut a = yasmani::commands::Args::new();
+            a.handle(more::veh_h(g)?).f32(v as f32 / 10.0);
+            crate::extras::call(g, SET_VEHICLE_WET_LEVEL, &a, 0).ok_or_else(unavailable)?;
+        }
+        O::VehDirt => {
+            let mut a = yasmani::commands::Args::new();
+            a.handle(more::veh_h(g)?).f32(v as f32);
+            crate::extras::call(g, SET_VEHICLE_DIRT_LEVEL, &a, 0).ok_or_else(unavailable)?;
+        }
+        O::FuelBurn => crate::lsc::FUEL_BURN.store(v.clamp(0, 300) as u32, Relaxed),
         O::GymWeight | O::GymMuscle | O::GymCardio | O::GymFocus if chosen => {
             let k = o as usize - O::GymWeight as usize;
             gym_write(g, k, v)?;
@@ -335,6 +404,25 @@ pub fn act(g: &Game<'_>, o: O) -> Result<()> {
             say(g, "Gravité du véhicule : celle du monde");
         }
         O::VoiceNow => pain(g, val(O::VoiceType))?,
+        O::ExplodeLookedAt => {
+            let (_, _, e) = crate::extras::aim_hit(g, 200.0).ok_or(Error::NotFound)?;
+            let v = e.and_then(|e| e.as_vehicle()).ok_or(Error::Refused("aucun véhicule visé"))?;
+            g.add_explosion(v.position()?, 7, 1.0, true, false, 1.0)?;
+        }
+        O::RandomPaint => {
+            let n = crate::lsc::random_paint(g, more::veh_h(g)?)?;
+            say(g, &format!("{n} couche(s) de peinture changée(s)"));
+        }
+        O::Refuel => {
+            let mut a = yasmani::commands::Args::new();
+            a.handle(more::veh_h(g)?).f32(1.0);
+            crate::extras::call(g, crate::lsc::SET_PETROL_FRACTION, &a, 0).ok_or_else(unavailable)?;
+            say(g, "Plein fait");
+        }
+        O::FuelShow => {
+            let (cap, level) = crate::lsc::fuel(g, more::veh_h(g)?).ok_or_else(unavailable)?;
+            say(g, &format!("Carburant : {level:.1} / {cap:.1} ({:.0} %)", if cap > 0.0 { level / cap * 100.0 } else { 0.0 }));
+        }
         O::VoiceRandom => pain(g, more::rand(g, 14) as i32)?,
         O::AnimalWarn => {
             let me = g.player()?;
@@ -400,6 +488,57 @@ pub fn hold(g: &Game<'_>, o: O, frame: bool) {
         O::PlayerLowGravity => low_gravity(g),
         O::ZeroGFloat => zero_g(g),
         O::Drunk => drunk(g),
+        O::DriveOnWater => drive_on_water(g),
+        O::AutoFlip => {
+            if let Some(v) = more::my_vehicle(g) {
+                if v.entity().basis().is_ok_and(|b| b[2].z < -0.2) && v.speed().unwrap_or(9.0) < 2.0 {
+                    let _ = v.flip_upright();
+                }
+            }
+        }
+        O::BulletproofInside => {
+            if let Ok(me) = g.player() {
+                let inside = me.vehicle().ok().flatten().is_some();
+                if inside != BP_INSIDE.load(Relaxed) {
+                    BP_INSIDE.store(inside, Relaxed);
+                    let _ = me.set_proof(yasmani::DamageType::BULLET, inside);
+                }
+            }
+        }
+        O::VehGlide => veh_glide(g),
+        O::VehFly => veh_fly(g),
+        O::VehWeapons => {
+            if controls::just_pressed(g, HORN) {
+                if let Some(v) = more::my_vehicle(g) {
+                    if let (Ok(p), Ok(b)) = (v.position(), v.entity().basis()) {
+                        let at = p + b[1] * 35.0;
+                        let _ = g.add_explosion(at, 0, 1.0, true, false, 1.0);
+                    }
+                }
+            }
+        }
+        O::PaintGun => {
+            if let Some(m) = more::me_h(g) {
+                let mut a = yasmani::commands::Args::new();
+                a.handle(m);
+                if crate::extras::call(g, crate::extras::n::IS_PED_SHOOTING, &a, 1).is_some_and(|r| r.bool()) {
+                    if let Some((_, _, Some(e))) = crate::extras::aim_hit(g, 200.0) {
+                        if let (Some(_), Ok(h)) = (e.as_vehicle(), e.handle()) {
+                            let _ = crate::lsc::random_paint(g, h);
+                        }
+                    }
+                }
+            }
+        }
+        O::AutoTracker => {
+            let now = g.now_ms();
+            if now.saturating_sub(TRACK_AT.load(Relaxed)) > 3000 {
+                TRACK_AT.store(now, Relaxed);
+                if let Ok(v) = more::veh_h(g) {
+                    let _ = crate::lsc::remove_trackers(g, v);
+                }
+            }
+        }
         O::AnimalAttack => {
             if controls::just_pressed(g, controls::ATTACK) {
                 if let (Ok(me), Ok(h)) = (g.player(), me_h(g)) {
@@ -599,6 +738,48 @@ fn drunk(g: &Game<'_>) {
         let fwd = ahead - p;
         let side = Vec3::new(-fwd.y, fwd.x, 0.0);
         let _ = me.set_position(p + side * (libm_sin(t * 2.1) * 0.9 * step));
+    }
+}
+
+fn drive_on_water(g: &Game<'_>) {
+    let Some(v) = more::my_vehicle(g) else { return };
+    let Ok(p) = v.position() else { return };
+    let mut h = 0f32;
+    let mut a = yasmani::commands::Args::new();
+    a.vec3(p).ptr(&mut h as *mut f32);
+    if crate::extras::call(g, GET_WATER_HEIGHT, &a, 1).is_some_and(|r| r.bool()) && h.is_finite() && p.z < h + 0.6 {
+        let _ = v.set_position(Vec3::new(p.x, p.y, h + 0.6));
+        if let Ok(vel) = v.entity().velocity() {
+            if vel.z < 0.0 {
+                let _ = v.entity().set_velocity(Vec3::new(vel.x, vel.y, 0.0));
+            }
+        }
+    }
+}
+
+fn veh_glide(g: &Game<'_>) {
+    let Some(v) = more::my_vehicle(g) else { return };
+    if !(controls::pressed(g, controls::JUMP) || controls::pressed(g, controls::Control::named("INPUT_VEH_HANDBRAKE"))) {
+        return;
+    }
+    if let Ok(vel) = v.entity().velocity() {
+        if vel.z < -3.0 {
+            let _ = v.entity().set_velocity(Vec3::new(vel.x * 1.01, vel.y * 1.01, -3.0));
+        }
+    }
+}
+
+fn veh_fly(g: &Game<'_>) {
+    let Some(v) = more::my_vehicle(g) else { return };
+    let acc = controls::pressed(g, controls::VEH_ACCELERATE);
+    let cam = g.gameplay_camera();
+    let dir = yasmani::look_direction(cam.rotation);
+    if acc {
+        let speed = if controls::pressed(g, controls::SPRINT) { 70.0 } else { 35.0 };
+        let _ = v.entity().set_velocity(dir * speed);
+    } else if let Ok(vel) = v.entity().velocity() {
+        // Hover: cancel the fall.
+        let _ = v.entity().set_velocity(Vec3::new(vel.x * 0.98, vel.y * 0.98, vel.z.max(0.0) * 0.9));
     }
 }
 

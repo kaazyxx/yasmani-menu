@@ -49,11 +49,14 @@ mod more;
 mod ped_names;
 mod lists;
 mod looks;
+mod lsc;
+mod lsc_names;
 mod places;
 mod plus;
 mod preset_names;
 mod raw;
 mod spooner;
+mod vehicle_classes;
 mod wardrobe_data;
 
 use alloc::string::String;

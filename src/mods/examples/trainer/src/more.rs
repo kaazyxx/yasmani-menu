@@ -185,6 +185,9 @@ opts! {
     // Appearance: body, wardrobe, walk, voice, gym.
     SubBody, SubWardrobe, SubWalk, SubVoice, VoiceType, VoiceNow, VoiceRandom, AnimalWarn, SubGym, GymWeight, GymMuscle,
     GymCardio, GymFocus, GymRead, GymMax, ModelOutfitRandom, VoiceAuto, AnimalAttack, StripNearbyAuto, RandomNearbyOutfits, LockSkin,
+    // Vehicle: mod shop, fuel, classes, saved vehicles.
+    SubLsc, InfiniteFuel, Refuel, FuelBurn, FuelShow, SubClasses, SubSavedVeh, DriveOnWater, VehGlide, VehFly, VehWeapons,
+    PaintGun, RandomPaint, VehWet, AutoTracker, AutoFlip, BulletproofInside, VehDirt, ExplodeLookedAt, PilotStyle,
 }
 
 const N: usize = ALL.len();
@@ -813,15 +816,17 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
         crate::VEHICLE => ("Véhicule", &[
             SubDoors, SubLights, SubStunts, SubAutopilot, Wash, AutoRepair, Indestructible, BulletproofTyres, BurstTyres, FixTyres,
             Seatbelt, VehNoGravity, VehInvisible, VehOpacity, StopDead, BoostSpeed, PowerPercent, MaxSpeed, Burnout, Handbrake,
-            HornBoost, Claim, RandomPreset, Tint, EnterNearest, ExtinguishVeh, ExplodeVeh, DeleteVeh, VehGravity, VehGravityReset,
-            Siren, LightMult,
+            HornBoost, Claim, SubLsc, RandomPreset, Tint, EnterNearest, ExtinguishVeh, ExplodeVeh, DeleteVeh, VehGravity,
+            VehGravityReset, Siren, LightMult, InfiniteFuel, Refuel, FuelBurn, FuelShow, RandomPaint, VehWet, AutoTracker,
+            DriveOnWater, VehGlide, VehFly, VehWeapons, PaintGun, AutoFlip, BulletproofInside, VehDirt, ExplodeLookedAt,
         ]),
         P_DOORS => ("Portières", &[DoorsOpen, DoorsShut, DoorsBreak, Door0, Door1, Door2, Door3, Door4, Door5]),
         P_LIGHTS => ("Phares et verrouillage", &[Lights, FullBeam, Hazards, InteriorLight, Locks]),
         P_STUNTS => ("Cascades", &[StuntHop, StuntSky, StuntReverse, StuntNitro, StuntBarrel, StuntLaunch, CarJump]),
-        P_AUTOPILOT => ("Pilote automatique", &[PilotWaypoint, PilotCruise, PilotStop, PilotSpeed]),
+        P_AUTOPILOT => ("Pilote automatique", &[PilotWaypoint, PilotCruise, PilotStop, PilotSpeed, PilotStyle]),
         P_SPAWNER => ("Générateur de véhicules", &[
-            SubAllVehicles, SpawnInside, SpawnInvincible, DeletePrevious, SpawnLast, SpawnRandom, SpawnByHash, WarpLast,
+            SubAllVehicles, SubClasses, SubSavedVeh, SpawnInside, SpawnInvincible, DeletePrevious, SpawnLast, SpawnRandom,
+            SpawnByHash, WarpLast,
         ]),
         P_WEAPONS => ("Armes", &[
             SubGive, SubFunGuns, SubLoadouts, NoReload, RefillAmmo, KeepAmmoFull, AllWeapons, RandomWeapon, RemoveWeapons,
@@ -2185,9 +2190,9 @@ pub fn act(g: &Game<'_>, o: O) -> Result<()> {
             let speed = val(O::PilotSpeed) as f32;
             if o == O::PilotWaypoint {
                 let (x, y) = g.waypoint().ok_or(Error::Refused("pas de repère sur la carte"))?;
-                me.drive_to(&car, Vec3::new(x, y, me.position()?.z), speed, yasmani::DrivingStyle::NORMAL, 10.0)?;
+                me.drive_to(&car, Vec3::new(x, y, me.position()?.z), speed, crate::plus::driving_style(), 10.0)?;
             } else {
-                me.cruise(&car, speed, yasmani::DrivingStyle::NORMAL)?;
+                me.cruise(&car, speed, crate::plus::driving_style())?;
             }
             say(g, "Pilote automatique : en route");
         }
