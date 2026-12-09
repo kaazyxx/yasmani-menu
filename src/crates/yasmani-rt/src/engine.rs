@@ -806,8 +806,9 @@ pub unsafe fn set_run_multiplier(ped: usize, mult: f32) -> bool {
 /// # Safety
 /// `ped` must be a live `CPed`.
 pub unsafe fn ragdoll_blocked(ped: usize) -> Option<bool> {
-    let comp = game_fn!(g::RAGDOLL_COMPONENT, fn(u32) -> usize)(entity_id(ped));
-    (comp != 0).then(|| rd::<u32>(comp + g::RAGDOLL_BLOCK_FLAGS) & g::RAGDOLL_BLOCKED != 0)
+    // The state `SET_PED_CAN_RAGDOLL` writes: 0 blocked, anything else allowed (2) or ragdolling.
+    let comp = game_fn!(g::PED_RAGDOLL_STATE_COMPONENT, fn(u32) -> usize)(entity_id(ped));
+    (comp != 0).then(|| rd::<u32>(comp + g::PED_RAGDOLL_STATE) & g::PED_RAGDOLL_STATE_MASK == 0)
 }
 
 /// A ped's health as the game keeps it.
