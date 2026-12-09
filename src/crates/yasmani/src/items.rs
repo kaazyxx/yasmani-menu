@@ -174,6 +174,29 @@ impl Ped<'_> {
     }
 }
 
+/// The player's money as the game itself counts it (its own balance getters), in dollars.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Balances {
+    /// Cash in the wallet.
+    pub cash: i64,
+    /// The bank accounts (currency bucket 0x545AA73A).
+    pub bank: i64,
+    /// The stash (bucket 0xA1768710; the HUD may show it as the bank).
+    pub stash: i64,
+    /// Everything together.
+    pub total: i64,
+}
+
+impl Game<'_> {
+    /// The player's balances, read through the game's own getters (read only). [`Error::NotFound`]
+    /// while there is no player.
+    pub fn balances(&self) -> Result<Balances> {
+        // SAFETY: inside the hook; the patcher verified the four getters for this build.
+        let [cash, bank, stash, total] = unsafe { engine::money_balances() }.ok_or(Error::NotFound)?;
+        Ok(Balances { cash, bank, stash, total })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -726,6 +726,7 @@ impl Runtime {
         let Some(mr) = &mut self.menu else { return };
         if mr.menu.is_open() {
             mr.menu.close();
+            MENU_OPEN.store(false, core::sync::atomic::Ordering::Relaxed);
             return;
         }
         let game = Game::new(&self.state, now);
@@ -740,6 +741,7 @@ impl Runtime {
                 mr.menu.open(page);
                 mr.presses.sync(&keys::read_game_keyboard());
                 mr.queued.clear();
+                MENU_OPEN.store(true, core::sync::atomic::Ordering::Relaxed);
             }
             Err(e) => crate::log!("menu: can't open: {e}"),
         }
@@ -806,6 +808,7 @@ impl Runtime {
                 p.finish(&game, answer.flatten());
             }
         }
+        MENU_OPEN.store(mr.menu.is_open(), core::sync::atomic::Ordering::Relaxed);
         mr.render();
     }
 
@@ -1257,3 +1260,6 @@ mod tests {
         assert_eq!(new, FOREIGN_THREADS_LOGGED);
     }
 }
+
+/// Whether this mod's menu is open (what [`Game::menu_is_open`] reads).
+pub(crate) static MENU_OPEN: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);

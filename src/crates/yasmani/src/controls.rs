@@ -145,3 +145,27 @@ pub fn enable(_: &Game<'_>, control: Control) {
     // SAFETY: (i32 pad, u32 control).
     unsafe { raw::call(&cmd::ENABLE_CONTROL_ACTION, &a, 0) };
 }
+
+/// Whether a keyboard key is held right now, from the game's own keyboard table (works with the
+/// menu open or closed; the menu doesn't hide keys from this).
+pub fn key_down(_: &Game<'_>, key: crate::Key) -> bool {
+    use yasmani_rt::keys::KeyState;
+    yasmani_rt::keys::read_game_keyboard().is_down(key)
+}
+
+/// Whether `len` bytes of game memory at `addr` can be read (committed, not a guard page), per the
+/// OS. For code that follows a pointer the game handed back; `false` when it can't be told.
+pub fn memory_readable(addr: usize, len: usize) -> bool {
+    if addr < 0x10000 || addr.checked_add(len).is_none() {
+        return false;
+    }
+    let mut page = addr & !0xFFF;
+    while page < addr + len.max(1) {
+        match yasmani_rt::sys::query(page) {
+            Some(r) if r.readable() => {}
+            _ => return false,
+        }
+        page += 0x1000;
+    }
+    true
+}

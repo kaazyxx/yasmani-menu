@@ -29,11 +29,24 @@ F9 mode dieu, F10 compagnon, F11 placer un accessoire.
 
 | Page | Ce qu'il y a |
 |---|---|
-| **Joueur** | santé, invincibilité, munitions, endurance, course rapide, proofs, pas de ragdoll, noclip |
+| **Joueur** | santé, invincibilité, munitions, endurance, course rapide, proofs, pas de ragdoll, noclip, vraie vue à la première personne |
 | **Personnage** | jouer Jason / Lucia / Mandy, enregistrer la personne la plus proche et jouer son apparence, enlever / remettre des vêtements pièce par pièce |
-| **Véhicule** | réparer, retourner, booster, invincible |
+| **Véhicule** | réparer, retourner, booster, invincible, **nitro** (rechargée en permanence), **préréglages d'usine** (police, taxi, couleurs, pièces) |
 | **Armes** | n'importe quelle arme |
 | **Monde** | téléportation au marqueur, heure, météo, ralenti, vider la zone, passer une mission ou une cinématique, sans PNJ |
+| **Armes spéciales** | balles explosives, incendiaires, pistolet de téléportation, de suppression, à force ; télékinésie |
+| **Éditeur d'objets** | placer un objet (modèles chargés autour de toi, ou par hash), le déplacer et le tourner sur 6 axes, le figer, le supprimer, liste des objets placés |
+| **Argent** | soldes portefeuille, banque, planque et total, lus par les fonctions du jeu (lecture seule) |
+
+**Télékinésie** : vise une voiture, une personne ou un objet, appuie sur **E** (croix droite à la manette)
+pour la saisir ; elle suit ta visée ; **tire** pour la lancer, relâche la visée pour la lâcher.
+
+**Éditeur d'objets au clavier** (« Contrôle clavier » activé, menu fermé) : pavé numérique **4/6** X,
+**8/2** Y, **9/3** Z ; **Ctrl** + ces touches pour tourner (8/2 tangage, 9/3 roulis, 4/6 lacet) ;
+**Maj** plus vite ; **5** objet suivant. À la manette : page « Objet sélectionné », une ligne par axe.
+
+Si le jeu n'a pas une des commandes utilisées, la ligne dit « indisponible » et rien n'est appelé.
+Les néons ne sont pas proposés : aucune commande ni adresse connue ne les pilote dans cette version.
 
 ## Mise à jour sans redémarrer le jeu
 
@@ -71,6 +84,22 @@ décode pas les images bitmap embarquées, un logo en PNG faisait planter le men
   des mods d'exemple. Seuls le nom, l'apparence du menu et le logo ont été changés ici.
 - La licence complète est dans [`LICENSE`](LICENSE) (GPL-3.0). Si tu partages un `Yasmani.exe`
   modifié, partage aussi ses sources.
+
+### Sources des fonctions ajoutées
+
+Hashes, arguments et adresses vérifiés dans l'exécutable de la version 0x6AF783D4 (désassemblage des
+handlers) ; idées et données reprises de projets libres compatibles avec la GPL-3.0 :
+
+| Source | Licence | Repris |
+|---|---|---|
+| [modpapi/scripthook-vi](https://github.com/modpapi/scripthook-vi), © 2026 the ScriptHook VI contributors | GPL-3.0 | base de natives de la version 1794606036 (hashes et cellules : `SET_PED_CAN_RAGDOLL`, `IS_PED_SHOOTING`, gel, collision, rotation, préréglages) ; noms des préréglages véhicule (`vehicle_presets.tsv` → `preset_names.rs`) ; le piège du `SET_ENTITY_COORDS` répété (`docs/TRAINER.md`) |
+| [ACDevkit/Kerosene](https://github.com/ACDevkit/Kerosene), © 2026 ACDevkit and the Kerosene contributors | MIT | boucle des armes spéciales (`src/weapons.cpp`), lecture/application des préréglages (`src/vehpresets.cpp`), trace des natives d'items véhicule (ajout `0xF8D9…` / retrait `0xBAF4…`), getters de soldes (`src/wallet.cpp`) |
+| [letilav0/VISE](https://github.com/letilav0/VISE), © 2026 letilav0 | MIT | natives nitro (capacité / niveau), principe de la télékinésie, vue 1re personne |
+| [KillianG/gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk), © 2026 KillianG | MIT | adresses des getters de soldes (`src/game/wallet.cpp`) |
+| [x225franc/Z-ROX-Mod-Menu](https://github.com/x225franc/Z-ROX-Mod-Menu) | GPL-3.0 | vue 1re personne par `0xF800DCFF50A3EC2B` |
+
+Les avis de licence MIT complets sont dans [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt).
+Rien n'est repris de Menyoo.
 
 Le logo Projet Yasmani (Y au pinceau) est un dessin original, sans aucune image de Rockstar.
 Les polices DejaVu Sans embarquées dans le menu sont sous leur propre licence

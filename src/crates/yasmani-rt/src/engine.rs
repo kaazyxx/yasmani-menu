@@ -811,6 +811,19 @@ pub unsafe fn ragdoll_blocked(ped: usize) -> Option<bool> {
     (comp != 0).then(|| rd::<u32>(comp + g::PED_RAGDOLL_STATE) & g::PED_RAGDOLL_STATE_MASK == 0)
 }
 
+/// The local player's money as the game counts it: (cash, bank, stash, total), each an `i64`.
+/// `None` while there is no player ped.
+///
+/// # Safety
+/// Inside the patched game, on the thread the runtime runs actions on.
+pub unsafe fn money_balances() -> Option<[i64; 4]> {
+    if local_ped() == 0 {
+        return None;
+    }
+    let get = |s: Site| game_fn!(s, fn() -> i64)();
+    Some([get(g::MONEY_CASH_BALANCE), get(g::MONEY_BANK_BALANCE), get(g::MONEY_STASH_BALANCE), get(g::MONEY_TOTAL_BALANCE)])
+}
+
 /// A ped's health as the game keeps it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HealthValues {

@@ -9,6 +9,12 @@
 //! area). Each action shows a short message on screen. Arrows or the numpad move, Enter
 //! selects, Backspace or Escape goes back.
 //!
+//! Extra pages (French labels, `extras.rs` and `spooner.rs`): *Armes spéciales* (explosive,
+//! incendiary, teleport, delete and force bullets; telekinesis), *Éditeur d'objets* (place, move and
+//! turn props on six axes), *Argent* (balances, read only), and on the Vehicle page *Nitro* and
+//! *Préréglages d'usine*, on the Player page the game's own first-person view. Commands are called
+//! by hash and looked up first: a missing one shows "indisponible" and nothing is called.
+//!
 //! | Action            | Default   | What it does                                                         |
 //! |-------------------|-----------|----------------------------------------------------------------------|
 //! | `spawn_vehicle`   | F5        | Spawns a vehicle 5 m ahead of the player and seats them in it.       |
@@ -37,6 +43,10 @@
 #![no_std]
 
 extern crate alloc;
+
+mod extras;
+mod preset_names;
+mod spooner;
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -109,6 +119,7 @@ fn register(m: &mut Mod) {
     // Unloading (the menu's "Unload Yasmani"): put back what the trainer changed; Yasmani itself stops
     // the timers (noclip, No NPCs) and closes the menu.
     m.on_unload(|g| {
+        extras::on_unload(g);
         let _ = g.set_traffic_density(None);
         let _ = g.set_parked_vehicle_density(None);
         if g.player_model_changed() {
@@ -262,16 +273,16 @@ fn spawn(g: &Game<'_>, model: Model) -> Result<()> {
 }
 
 // Menu pages, and the rows of the fixed pages.
-const MAIN: u32 = 0;
+pub(crate) const MAIN: u32 = 0;
 const SPAWN: u32 = 1;
-const PLAYER: u32 = 2;
-const VEHICLE: u32 = 3;
+pub(crate) const PLAYER: u32 = 2;
+pub(crate) const VEHICLE: u32 = 3;
 const WEAPONS: u32 = 4;
 const WORLD: u32 = 5;
 const WEATHER: u32 = 6;
 const MAIN_WEAPONS: usize = 3;
 const MAIN_WORLD: usize = 4;
-const MAIN_UNLOAD: usize = 5;
+const MAIN_UNLOAD: usize = 8;
 /// Whether noclip is on (for the unload hook, which can't reach the menu's state).
 static NOCLIP_ON: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 const WORLD_TELEPORT: usize = 0;
@@ -378,6 +389,8 @@ struct TrainerMenu {
     no_npcs: bool,
     /// Periodic clearing of the people around the player while `no_npcs` is on.
     no_npcs_task: Option<TaskId>,
+    /// Special bullets, telekinesis, nitro, presets, first person, money, object editor.
+    extras: extras::Extras,
 }
 
 fn outfit_key(model: Model) -> String {
@@ -646,7 +659,10 @@ impl TrainerMenu {
                 Row::submenu("Criminal status").description(crim_desc),
                 Row::toggle("Noclip", self.noclip_task.is_some())
                     .description("Fly through walls where the camera looks. Sprint: faster. Jump: up. Crouch: down."),
-            ],
+            ]
+            .into_iter()
+            .chain(self.extras.player_rows(g))
+            .collect(),
         ))
     }
 
@@ -690,7 +706,7 @@ fn with_vehicle<T>(g: &Game<'_>, f: impl FnOnce(&yasmani::Vehicle<'_>) -> Result
 
 impl TrainerMenu {
     /// The vehicle page, showing what is on now.
-    fn vehicle_page(g: &Game<'_>) -> Page {
+    fn vehicle_page(&self, g: &Game<'_>) -> Page {
         let invincible = with_vehicle(g, |v| v.is_invincible()).unwrap_or(false);
         let engine = with_vehicle(g, |v| v.is_engine_on()).unwrap_or(false);
         let power = with_vehicle(g, |v| v.power_percent()).unwrap_or(0.0) > 0.0;
@@ -704,7 +720,10 @@ impl TrainerMenu {
                 Row::toggle("Invincible vehicle", invincible).description("The vehicle you're in takes no damage."),
                 Row::toggle("Engine", engine).description("Starts or stops the engine; a stopped engine stays off."),
                 Row::toggle("More power", power).description("Half again the top speed and pull."),
-            ],
+            ]
+            .into_iter()
+            .chain(self.extras.vehicle_rows(g))
+            .collect(),
         )
     }
 }
@@ -787,13 +806,19 @@ impl MenuHandler for TrainerMenu {
                 Row::submenu("Vehicle").description("Repair, flip, boost, invincibility."),
                 Row::submenu("Weapons").description("Pick a weapon to carry."),
                 Row::submenu("World").description("Waypoint teleport, time, weather, slow motion."),
-                Row::action("Unload Yasmani")
-                    .description("Switches everything off and stops the trainer. Run Yasmani.exe again to load a new version."),
-            ],
+            ]
+            .into_iter()
+            .chain(extras::Extras::main_rows())
+            .chain([Row::action("Unload Yasmani")
+                .description("Switches everything off and stops the trainer. Run Yasmani.exe again to load a new version.")])
+            .collect(),
         ))
     }
 
     fn event(&mut self, g: &Game<'_>, menu: &mut Menu, event: Event) -> Result<()> {
+        if self.extras.event(g, menu, &event)? {
+            return Ok(());
+        }
         let on_off = |on: bool| if on { "on" } else { "off" };
         match event {
             Event::Selected { page: MAIN, row: MAIN_SPAWN } => {
@@ -804,7 +829,7 @@ impl MenuHandler for TrainerMenu {
                 menu.push(Page::new(SPAWN, "Spawn vehicle", rows).with_search());
             }
             Event::Selected { page: MAIN, row: MAIN_PLAYER } => menu.push(self.player_page(g)?),
-            Event::Selected { page: MAIN, row: MAIN_VEHICLE } => menu.push(Self::vehicle_page(g)),
+            Event::Selected { page: MAIN, row: MAIN_VEHICLE } => menu.push(self.vehicle_page(g)),
             Event::Selected { page: MAIN, row: MAIN_WEAPONS } => {
                 let me = g.player()?;
                 let available: Vec<WeaponModel> = g

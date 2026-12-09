@@ -386,6 +386,12 @@ impl<'r> Game<'r> {
         }
     }
 
+    /// Whether this mod's menu is open now (as of the last menu update). Lets a mod keep its own
+    /// key handling off the keys the menu reads.
+    pub fn menu_is_open(&self) -> bool {
+        crate::runtime::MENU_OPEN.load(core::sync::atomic::Ordering::Relaxed)
+    }
+
     /// Stops this mod for good once the current hook call is done: its unload hooks run, its menu
     /// closes, its timers stop and the game no longer calls it (a new copy can then be loaded).
     pub fn unload_mod(&self) {
