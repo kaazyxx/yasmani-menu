@@ -1,0 +1,22 @@
+[package]
+name = "yasmani-overlay"
+description = "Yasmani Menu drawn over the game with DirectX 12 (Menyoo-style layout)."
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[lib]
+name = "yasmani_overlay"
+crate-type = ["cdylib"]
+
+[dependencies]
+hudhook = { version = "0.8", default-features = false, features = ["dx12"] }
+
+[profile.release]
+panic = "abort"
+lto = true
+codegen-units = 1
+strip = true

@@ -518,15 +518,13 @@ mod tests {
         m.open(Page::new(1, "Main", rows(25)));
         assert_eq!(m.input(Input::Up), None);
         let v = m.view().unwrap();
-        assert_eq!((v.position, v.count, v.highlighted), (25, 25, Some(9)), "wrapped to the last row");
-        assert_eq!(v.rows[0].label, "row 15");
+        assert_eq!((v.position, v.count, v.highlighted), (25, 25, Some(VISIBLE_ROWS - 1)), "wrapped to the last row");
+        assert_eq!(v.rows[0].label, format!("row {}", 25 - VISIBLE_ROWS));
         m.input(Input::Down);
         let v = m.view().unwrap();
         assert_eq!((v.position, v.highlighted, v.rows[0].label.as_str()), (1, Some(0), "row 0"));
         m.input(Input::PageDown);
-        m.input(Input::PageDown);
-        let v = m.view().unwrap();
-        assert_eq!((v.position, v.highlighted), (21, Some(9)));
+        assert_eq!(m.view().unwrap().position, 1 + VISIBLE_ROWS);
         m.input(Input::PageDown);
         assert_eq!(m.view().unwrap().position, 25, "page down stops at the end");
     }

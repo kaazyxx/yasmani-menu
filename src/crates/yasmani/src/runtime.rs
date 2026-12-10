@@ -918,6 +918,9 @@ struct MenuRuntime {
     failed: bool,
     /// What the movie shows now (`None`: hidden).
     shown: Option<View>,
+    /// What was last sent to the DirectX 12 overlay, and whether it is drawing.
+    sent: Option<Option<View>>,
+    overlay_live: bool,
     /// The controller's menu buttons.
     pad: PadMenu,
     /// The look ([`crate::menu::set_style`]) the movie has (its generation; 0: its own).
@@ -1152,6 +1155,8 @@ impl MenuRuntime {
             prompt: None,
             failed: false,
             shown: None,
+            sent: None,
+            overlay_live: false,
             style_gen: 0,
             hud_gen: 0,
             pad: PadMenu::default(),
@@ -1160,7 +1165,19 @@ impl MenuRuntime {
 
     /// Brings the movie up to date with the menu.
     fn render(&mut self) {
-        let view = self.menu.view();
+        let mut view = self.menu.view();
+        if !self.overlay_live || self.sent.as_ref() != Some(&view) {
+            let live = crate::overlay::send(view.as_ref());
+            if live && !self.overlay_live {
+                crate::log!("menu: drawn by the DirectX 12 overlay");
+            }
+            self.overlay_live = live;
+            self.sent = Some(view.clone());
+        }
+        // The overlay draws the menu: the movie only keeps the HUD lines.
+        if self.overlay_live {
+            view = None;
+        }
         let style_gen = crate::menu::STYLE_GEN.load(core::sync::atomic::Ordering::Relaxed);
         let hud_gen = crate::menu::HUD_GEN.load(core::sync::atomic::Ordering::Relaxed);
         if (view == self.shown && style_gen == self.style_gen && hud_gen == self.hud_gen) || self.failed {

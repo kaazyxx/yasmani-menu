@@ -73,11 +73,16 @@ Menyoo, néon et peinture en RVB libre, réglages de la vue 1re personne...) est
 Menu → **Unload Yasmani** (dernier élément de la page principale), puis relance `Yasmani.exe`.
 Le déchargement remet ce que le trainer avait changé (trafic, noclip, personnage).
 
+## Affichage DirectX 12
+
+`yasmani_overlay.dll` (à côté de `Yasmani.exe`) dessine le menu par-dessus le jeu en DirectX 12, dans une mise en page proche de Menyoo, avec [hudhook](https://github.com/veeenu/hudhook) (MIT). Sans ce fichier, le menu utilise l'affichage du jeu.
+
 ## Compiler
 
 Il faut Rust (toolchain MSVC) et Haxe 4 uniquement si tu changes le film du menu (`Menu.hx` ; les thèmes, la position et la taille se règlent sans recompiler, dans Paramètres › Thème du menu).
 
 ```
+cd src/mods/overlay           &&  cargo +stable-x86_64-pc-windows-msvc build --release   # yasmani_overlay.dll, à côté de Yasmani.exe
 cd src/mods/examples/trainer  &&  cargo +stable-x86_64-pc-windows-msvc build --release
 cd src/mods/hotload           &&  cargo +stable-x86_64-pc-windows-msvc build --release
 cd src/mods/examples/kbm      &&  cargo +stable-x86_64-pc-windows-msvc build --release

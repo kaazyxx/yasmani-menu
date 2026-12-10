@@ -58,6 +58,7 @@ mod ids;
 pub mod interior;
 pub mod items;
 pub mod menu;
+mod overlay;
 pub mod ped_state;
 mod player_ped;
 pub mod query;

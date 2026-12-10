@@ -46,10 +46,10 @@ mod win {
     use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
     use windows_sys::Win32::System::Memory::{
         MEM_COMMIT, MEM_FREE, MEM_RESERVE, MEMORY_BASIC_INFORMATION, PAGE_EXECUTE_READWRITE, PAGE_GUARD, PAGE_NOACCESS,
-        VirtualAllocEx, VirtualProtectEx, VirtualQueryEx,
+        PAGE_READWRITE, VirtualAllocEx, VirtualProtectEx, VirtualQueryEx,
     };
     use windows_sys::Win32::System::Threading::{
-        GetProcessId, OpenProcess, OpenThread, PROCESS_ALL_ACCESS, ResumeThread, SuspendThread, THREAD_GET_CONTEXT,
+        CreateRemoteThread, GetExitCodeThread, WaitForSingleObject, GetProcessId, OpenProcess, OpenThread, PROCESS_ALL_ACCESS, ResumeThread, SuspendThread, THREAD_GET_CONTEXT,
         THREAD_QUERY_INFORMATION, THREAD_SUSPEND_RESUME,
     };
 
@@ -326,7 +326,59 @@ mod win {
         }
         println!("trainer written at {at:#x} ({} bytes, {} pointers rebased)", section.len(), link.relocs.len());
         hook(process, site, link)?;
+        match load_overlay(process) {
+            Ok(()) => println!("DirectX 12 overlay loaded"),
+            Err(why) => println!("DirectX 12 overlay not loaded ({why}): the menu uses the game's own display"),
+        }
         Ok("Yasmani is in the game. Open the menu with F4 or RB + D-pad left.".into())
+    }
+
+    /// Loads `yasmani_overlay.dll` (beside this program) into the game with `LoadLibraryW`.
+    fn load_overlay(process: HANDLE) -> Result<(), String> {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let dll = exe.with_file_name("yasmani_overlay.dll");
+        if !dll.is_file() {
+            return Err("yasmani_overlay.dll is not beside Yasmani.exe".into());
+        }
+        let wide: Vec<u16> = dll.to_string_lossy().encode_utf16().chain([0]).collect();
+        let bytes: Vec<u8> = wide.iter().flat_map(|c| c.to_le_bytes()).collect();
+        // SAFETY: memory for the path in the game process.
+        let at = unsafe {
+            VirtualAllocEx(process, core::ptr::null(), bytes.len(), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)
+        };
+        if at.is_null() || !write(process, at as usize, &bytes) {
+            return Err("could not write the path into the game".into());
+        }
+        let kernel: Vec<u16> = "kernel32.dll".encode_utf16().chain([0]).collect();
+        // SAFETY: kernel32 is loaded at the same address in every process of this session.
+        let load = unsafe { GetProcAddress(GetModuleHandleW(kernel.as_ptr()), c"LoadLibraryW".as_ptr().cast()) }
+            .ok_or("LoadLibraryW not found")?;
+        // SAFETY: LoadLibraryW takes one pointer and runs on a thread of the game process.
+        let thread = unsafe {
+            CreateRemoteThread(
+                process,
+                core::ptr::null(),
+                0,
+                Some(core::mem::transmute::<unsafe extern "system" fn() -> isize, unsafe extern "system" fn(*mut c_void) -> u32>(load)),
+                at,
+                0,
+                core::ptr::null_mut(),
+            )
+        };
+        if thread.is_null() {
+            return Err("could not start a thread in the game".into());
+        }
+        // SAFETY: our own handle; waits for the library to load.
+        unsafe {
+            WaitForSingleObject(thread, 15_000);
+            let mut code = 0u32;
+            GetExitCodeThread(thread, &mut code);
+            CloseHandle(thread);
+            if code == 0 {
+                return Err("the game refused to load the library".into());
+            }
+        }
+        Ok(())
     }
 
     /// Writes the hook with every game thread paused, none of them inside the bytes it changes.
