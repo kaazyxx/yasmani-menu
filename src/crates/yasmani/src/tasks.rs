@@ -337,6 +337,14 @@ impl Ped<'_> {
         self.task(TaskKind::LEAVE_VEHICLE)
     }
 
+    /// Gets out of `vehicle` at once (the game places the ped beside it, no animation).
+    pub fn warp_out_of_vehicle(&self, vehicle: &Vehicle<'_>) -> Result<Task> {
+        let mut a = Args::new();
+        a.handle(self.handle()?).handle(vehicle.handle()?).u32(16).i32(-1);
+        call(&g::TASK_LEAVE_VEHICLE, &a);
+        self.task(TaskKind::LEAVE_VEHICLE)
+    }
+
     /// Drives `vehicle` (the ped must be its driver) to `at` at up to `speed` metres a second,
     /// stopping within `stop_within` metres.
     pub fn drive_to(&self, vehicle: &Vehicle<'_>, at: Vec3, speed: f32, style: DrivingStyle, stop_within: f32) -> Result<()> {

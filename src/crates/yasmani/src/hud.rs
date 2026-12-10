@@ -314,6 +314,24 @@ impl Game<'_> {
         ui::clear_waypoint().then_some(()).ok_or(Error::NotInGame)
     }
 
+    /// Every live blip, found by trying ids (the game has no list a mod can walk).
+    pub fn all_blips(&self) -> Vec<(Blip, BlipInfo)> {
+        let used = ui::blip_pool_usage().map_or(0, |(u, _)| u as usize);
+        let mut found = Vec::new();
+        // Ids are (slot << 7 | generation): the first 0x40000 cover every slot. A blip answers to
+        // two ids (generation bit 7 set or not), so equal kind and place count once.
+        let _ = used;
+        for id in 1u32..0x40000 {
+            if id & 0x80 != 0 {
+                continue;
+            }
+            if let Ok(info) = self.blip_info(Blip(id)) {
+                found.push((Blip(id), info));
+            }
+        }
+        found
+    }
+
     /// `(in use, capacity)` of the game's blips.
     pub fn blip_count(&self) -> Option<(u32, u32)> {
         ui::blip_pool_usage()

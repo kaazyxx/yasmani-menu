@@ -26,7 +26,7 @@ use yasmani::controls::{self, Control};
 use yasmani::menu::{Event, Menu, Page, Row};
 use yasmani::particles::{EffectOptions, LoopedEffect, ParticleEffect};
 use yasmani::{
-    Asset, DamageType, Error, Flow, Formation, Game, Gait, Key, Model, Relationship, RelationshipGroup, Result, ScriptHandle, Seat, Vec3,
+    Asset, BlipType, DamageType, Error, Flow, Formation, Game, Gait, Key, Model, Relationship, RelationshipGroup, Result, ScriptHandle, Seat, Vec3,
     Weapon,
 };
 
@@ -152,7 +152,7 @@ opts! {
     SnowOff,
     // World (appended to the World page).
     Traffic, PedDensity, Parked, NoCops, NoTrains, NoBoats, Flee, SubNearby, ExplosionType, ExplosionAhead,
-    AntiGravity, Meteors, StopFires, AutoMissions,
+    AntiGravity, Meteors, StopFires, AutoMissions, AllMissions,
     // Nearby.
     KillPeds, FreezePeds, UnfreezePeds, FreezeVehs, UnfreezeVehs, ExplodeVehs, RepairVehs, LaunchVehs, LaunchPeds,
     Riot, Surrender, ArmPeds, DisarmPeds,
@@ -631,6 +631,7 @@ pub fn def(o: O) -> Def {
         ExplosionAhead => d("Déclencher une explosion devant", "12 m devant toi.", a, &[]),
         AntiGravity => d("Trafic anti-gravité", "Les véhicules autour flottent.", t, &[SET_VEHICLE_GRAVITY]),
         AutoMissions => d("Passer les cinématiques automatiquement", "Chaque cinématique est passée dès qu'elle commence. Pour une mission : Passer la mission.", t, &[]),
+        AllMissions => d("Faire toutes les missions (en boucle)", "Te téléporte à chaque mission de la carte, la réussit, puis passe à la suivante, jusqu'à ce que tu coupes.", t, &[]),
         Meteors => d("Mode pluie de météores", "Des explosions tombent au hasard autour de toi.", t, &[]),
         StopFires => d("Éteindre les feux proches", "Tous les feux à 60 m.", a, &[]),
         KillPeds => d("Tuer les PNJ proches", "Dans un rayon de 50 m.", a, &[]),
@@ -878,7 +879,7 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
         P_WEATHER => ("Météo", &[SubWeatherTypes, WeatherNatural, WeatherRandom, WeatherCycle, CycleMinutes, Rain, Snow, SnowOn, SnowOff, Lightning]),
         crate::WORLD => ("Monde et population", &[
             Traffic, PedDensity, Parked, NoCops, NoTrains, NoBoats, Flee, SubNearby, ExplosionType, ExplosionAhead, AntiGravity,
-            AutoMissions, Meteors, StopFires, SubWater, SubGravity,
+            AllMissions, AutoMissions, Meteors, StopFires, SubWater, SubGravity,
         ]),
         P_WATER => ("Eau et niveau de la mer", &[SeaLevel, WaveStrength, FloodAnkle, FloodStreet, FloodRoof, FloodAtlantis, DrainOcean, SeaReset]),
         P_GRAVITY => ("Gravité du monde", &[WorldGravity, GravZero, GravMoon, GravLow, GravEarth, GravHeavy, GravGlue, MoonBurst, PlayerLowGravity, VehGravity, VehGravityReset]),
@@ -1450,8 +1451,9 @@ fn release(g: &Game<'_>, o: O) {
         }
         O::Burnout | O::KeepHealth | O::SuperJump | O::ForceField | O::FocusInfinite | O::AutoWalk | O::AutoRepair
         | O::HornBoost | O::CarJump | O::KeepAmmoFull | O::PerfectAim | O::AutoTpWaypoint | O::SyncClock | O::WeatherCycle
-        | O::Flee | O::AutoMissions | O::Meteors | O::Riot | O::NoShake | O::SpawnInside | O::SpawnInvincible | O::DeletePrevious | O::SubSaved => {}
+        | O::Flee | O::AutoMissions | O::AllMissions | O::Meteors | O::Riot | O::NoShake | O::SpawnInside | O::SpawnInvincible | O::DeletePrevious | O::SubSaved => {}
         O::MoneyRain => money_rain_stop(g),
+        O::AllMissions => all_missions_stop(),
         _ => crate::plus::release(g, o),
     }
 }
@@ -1731,6 +1733,7 @@ fn hold(g: &Game<'_>, o: O, frame: bool) {
         }
         O::MoneyRain => money_rain(g),
         O::AutoMissions => auto_missions(g),
+        O::AllMissions => all_missions(g),
         O::Meteors => {
             let now = g.now_ms();
             if now.saturating_sub(EVENT_AT.load(Relaxed)) >= 1500 {
@@ -3008,4 +3011,102 @@ fn auto_missions(g: &Game<'_>) {
             say(g, "Cinématique passée");
         }
     }
+}
+
+/// Where the missions the map offers are: the blips of type `BLIP_STYLE_MISSION`, and those
+/// carrying `BLIP_MODIFIER_MISSION`.
+fn mission_markers(g: &Game<'_>) -> Vec<Vec3> {
+    let mission = BlipType::named("BLIP_STYLE_MISSION");
+    let modifier = BlipType::named("BLIP_MODIFIER_MISSION");
+    let mut out: Vec<Vec3> = Vec::new();
+    for (blip, info) in g.all_blips() {
+        if info.kind != mission && !g.blip_styles(blip).contains(&modifier) {
+            continue;
+        }
+        let Some(p) = info.position else { continue };
+        // Parked far outside the map: not a place to go.
+        if p.x.abs() > 20000.0 || p.y.abs() > 20000.0 {
+            continue;
+        }
+        if !out.iter().any(|&q| (q - p).length() < 10.0) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+static RUN_PHASE: AtomicU32 = AtomicU32::new(0);
+static RUN_SINCE: AtomicU64 = AtomicU64::new(0);
+static RUN_VISITED: Shared<Vec<(Vec3, u64)>> = Shared(RefCell::new(Vec::new()));
+
+/// While "Faire toutes les missions" is on: go to the nearest mission not tried lately, give it
+/// 10 s to start (skipping its cutscenes), pass it, leave 12 s for the ending, and again.
+fn all_missions(g: &Game<'_>) {
+    let now = g.now_ms();
+    let phase = RUN_PHASE.load(Relaxed);
+    let since = now.saturating_sub(RUN_SINCE.load(Relaxed));
+    if phase != 0 && now.saturating_sub(CUTSCENE_AT.load(Relaxed)) >= 1500 {
+        CUTSCENE_AT.store(now, Relaxed);
+        let _ = g.skip_cutscene();
+    }
+    let next = |p: u32| {
+        RUN_PHASE.store(p, Relaxed);
+        RUN_SINCE.store(now, Relaxed);
+    };
+    match phase {
+        // In a vehicle: get out first (the teleport would leave the player in the seat).
+        0 if in_vehicle(g) => {
+            if let Ok(ped) = g.player() {
+                if let Ok(Some(v)) = ped.vehicle() {
+                    let _ = ped.warp_out_of_vehicle(&v);
+                }
+            }
+            next(3);
+        }
+        3 if since >= 4_000 => next(4),
+        // Looking for a mission (at most once every 10 s when there is none). Phase 4: after
+        // getting out; if still seated, the vehicle is taken along.
+        0 | 4 => {
+            let Ok(me) = here(g) else { return };
+            RUN_VISITED.0.borrow_mut().retain(|&(_, at)| now.saturating_sub(at) < 180_000);
+            let target = mission_markers(g)
+                .into_iter()
+                .filter(|&p| !RUN_VISITED.0.borrow().iter().any(|&(q, _)| (q - p).length() < 10.0))
+                .min_by(|&a, &b| (a - me).length().total_cmp(&(b - me).length()));
+            let Some(target) = target else {
+                if since >= 10_000 {
+                    RUN_SINCE.store(now, Relaxed);
+                    say(g, "Aucune mission disponible sur la carte pour l'instant");
+                }
+                return;
+            };
+            RUN_VISITED.0.borrow_mut().push((target, now));
+            if go(g, target + Vec3::new(0.0, 0.0, 1.0)).is_ok() {
+                yasmani::log!("all missions: to ({:.0}, {:.0}, {:.0})", target.x, target.y, target.z);
+                say(g, "En route vers la mission suivante");
+                next(1);
+            }
+        }
+        1 if since >= 10_000 => {
+            match g.skip_mission() {
+                Ok(true) => say(g, "Mission réussie"),
+                _ => say(g, "La mission n'a pas démarré, je passe à la suivante"),
+            }
+            next(2);
+        }
+        2 if since >= 12_000 => next(0),
+        _ => {}
+    }
+}
+
+fn all_missions_stop() {
+    RUN_PHASE.store(0, Relaxed);
+    RUN_SINCE.store(0, Relaxed);
+    RUN_VISITED.0.borrow_mut().clear();
+}
+
+fn in_vehicle(g: &Game<'_>) -> bool {
+    let Ok(p) = g.player() else { return false };
+    let seated = matches!(p.vehicle(), Ok(Some(_)));
+    seated
 }
