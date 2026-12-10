@@ -154,7 +154,7 @@ opts! {
     Traffic, PedDensity, Parked, NoCops, NoTrains, NoBoats, Flee, SubNearby, ExplosionType, ExplosionAhead,
     AntiGravity, Meteors, StopFires, AutoMissions, AllMissions,
     // Nouveautés.
-    Gang, Panic, WaterDrive, Speedometer, CorpseRain,
+    Gang, Panic, WaterDrive, Speedometer, CorpseRain, BagRain,
     // Nearby.
     KillPeds, FreezePeds, UnfreezePeds, FreezeVehs, UnfreezeVehs, ExplodeVehs, RepairVehs, LaunchVehs, LaunchPeds,
     Riot, Surrender, ArmPeds, DisarmPeds,
@@ -639,6 +639,7 @@ pub fn def(o: O) -> Def {
         WaterDrive => d("Rouler sur l'eau", "Ta voiture flotte et avance sur la mer : accélère pour avancer, gauche/droite pour tourner.", t, &[]),
         Speedometer => d("Compteur de vitesse", "Un compteur en bas de l'écran quand tu conduis.", t, &[]),
         CorpseRain => d("Pluie de cadavres riches", "Des corps tombent du ciel autour de toi, avec 10 000 $ chacun : marche dessus pour les ramasser.", t, &[]),
+        BagRain => d("Pluie de sacs de billets", "Des sacs marqués d'un $ pleuvent à l'écran et ton portefeuille reste rempli au maximum.", t, &[]),
         Meteors => d("Mode pluie de météores", "Des explosions tombent au hasard autour de toi.", t, &[]),
         StopFires => d("Éteindre les feux proches", "Tous les feux à 60 m.", a, &[]),
         KillPeds => d("Tuer les PNJ proches", "Dans un rayon de 50 m.", a, &[]),
@@ -908,7 +909,7 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
         ]),
         crate::extras::MONEY => ("Argent", &[MoneyRain, Cash1k, Cash10k, Cash100k, Cash1m]),
         P_MISC => ("Divers", &[SubCamera, SubFilters, SubHud, SubVisuals, SubRadio, SubChaos, SubMacros, Inspect, Look, LogPosition, CopyModel, CopyLastVehicle, CopyLastProp, CopyPos, CopyWorn]),
-        P_NEW => ("Nouveautés", &[Gang, Panic, WaterDrive, Speedometer, CorpseRain]),
+        P_NEW => ("Nouveautés", &[Gang, Panic, WaterDrive, Speedometer, CorpseRain, BagRain]),
         P_CHAOS => ("Chaos et arc-en-ciel", &[ClearSpawned, IgniteNearby, ChaosMode, ChaosSeconds, ChaosEvent, ChaosVehicle, RainbowPaint, RainbowTraffic, RainbowPeds]),
         P_CAMERA => ("Caméra", &[FirstPerson, FreeCam, FreeCamSpeed, FreeCamFov, CamRoll, ShakeAmp, StopShake, NoShake, DollyAdd, DollyPlay, DollyStop, DollyClear, DollyLoop, DollySeconds, DollyStatus]),
         P_FILTERS => ("Filtres d'écran", &[Filter, FilterStrength, NightVision, ClearFx]),
@@ -1465,7 +1466,7 @@ fn release(g: &Game<'_>, o: O) {
         O::AllMissions => all_missions_stop(),
         O::Gang => gang_stop(g),
         O::Speedometer => g.overlay_speed(-1.0),
-        O::WaterDrive | O::CorpseRain => {}
+        O::WaterDrive | O::CorpseRain | O::BagRain => {}
         _ => crate::plus::release(g, o),
     }
 }
@@ -1487,6 +1488,7 @@ fn hold(g: &Game<'_>, o: O, frame: bool) {
     if frame {
         match o {
             O::WaterDrive => water_drive(g),
+            O::BagRain => g.overlay_bags(),
             O::Speedometer => {
                 let kmh = my_vehicle(g).and_then(|v| v.entity().speed().ok()).map_or(-1.0, |ms| ms * 3.6);
                 g.overlay_speed(kmh);
@@ -1753,6 +1755,7 @@ fn hold(g: &Game<'_>, o: O, frame: bool) {
         O::AllMissions => all_missions(g),
         O::Gang => gang(g),
         O::CorpseRain => corpse_rain(g),
+        O::BagRain => bag_rain(g),
         O::Meteors => {
             let now = g.now_ms();
             if now.saturating_sub(EVENT_AT.load(Relaxed)) >= 1500 {
@@ -3408,4 +3411,21 @@ fn corpse_rain(g: &Game<'_>) {
         }
         Ok(())
     });
+}
+
+/// The most one gift can be (the game keeps what the wallet holds).
+const BAG_CASH: u32 = 10_000_000;
+static BAG_AT: AtomicU64 = AtomicU64::new(0);
+
+/// While "Pluie de sacs de billets" is on: keep the wallet as full as the game allows. The bags
+/// themselves are drawn by the overlay (the game can't make the prop).
+fn bag_rain(g: &Game<'_>) {
+    let now = g.now_ms();
+    if now.saturating_sub(BAG_AT.load(Relaxed)) < 1_500 {
+        return;
+    }
+    BAG_AT.store(now, Relaxed);
+    if let Ok(me) = g.player() {
+        let _ = me.give_cash(BAG_CASH);
+    }
 }

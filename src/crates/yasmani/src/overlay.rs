@@ -73,6 +73,17 @@ impl crate::Game<'_> {
         unsafe { f(text.as_ptr(), text.len()) != 0 }
     }
 
+    /// Bags of money falling across the screen; call it every frame while they should.
+    pub fn overlay_bags(&self) {
+        // SAFETY: looks the export up in the loaded modules.
+        let Some(f) = (unsafe { yasmani_rt::win32::resolve_proc(DLL, "yasmani_overlay_bags") }) else {
+            return;
+        };
+        let f: unsafe extern "system" fn() = unsafe { core::mem::transmute(f) };
+        // SAFETY: the overlay's own signature.
+        unsafe { f() }
+    }
+
     /// The speedometer of the overlay, in km/h; call it every frame, negative to hide it.
     pub fn overlay_speed(&self, kmh: f32) {
         // SAFETY: looks the export up in the loaded modules.

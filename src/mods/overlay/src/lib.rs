@@ -72,6 +72,15 @@ const TOAST_SECONDS: f32 = 4.0;
 /// The speed the trainer last sent (km/h, bits of an f32) and when; negative: no speedometer.
 static SPEED: Mutex<Option<(f32, std::time::Instant)>> = Mutex::new(None);
 
+/// When the trainer last asked for the money bag rain.
+static BAG_RAIN: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+
+/// Keeps bags of money falling across the screen; call it every frame while they should.
+#[no_mangle]
+pub extern "system" fn yasmani_overlay_bags() {
+    *BAG_RAIN.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
+}
+
 /// Shows `data` (UTF-8) as a notification. Returns 1 while this overlay is drawing.
 ///
 /// # Safety
@@ -434,6 +443,36 @@ impl Overlay {
         }
     }
 
+    /// Sacks marked with a dollar sign, falling.
+    fn draw_bags(&self, ui: &Ui, fonts: &Fonts) {
+        let asked = *BAG_RAIN.lock().unwrap_or_else(|e| e.into_inner());
+        if !asked.is_some_and(|at| at.elapsed().as_millis() < 500) {
+            return;
+        }
+        let dl = ui.get_foreground_draw_list();
+        let [w, h] = ui.io().display_size;
+        let s = (h / 1080.0).max(0.6);
+        let t = ui.time() as f32;
+        let _f = ui.push_font(fonts.title);
+        let mark = ui.calc_text_size("$");
+        for i in 0..28 {
+            let n = i as f32;
+            let size = (0.7 + (n * 0.37).fract() * 0.6) * s;
+            let speed = (190.0 + (n * 0.73).fract() * 230.0) * s;
+            let x = (n * 0.618_034).fract() * w + (t * 1.7 + n).sin() * 22.0 * s;
+            let y = (t * speed + n * 211.0 * s) % (h + 200.0 * s) - 100.0 * s;
+            let r = 30.0 * size;
+            let sack = rgb(0xC8, 0x9B, 0x5A);
+            let edge = rgb(0x5E, 0x43, 0x1F);
+            // The neck, then the round body and the string around the neck.
+            dl.add_triangle([x - r * 0.65, y - r * 1.55], [x + r * 0.65, y - r * 1.55], [x, y - r * 0.55], sack).filled(true).build();
+            dl.add_circle([x, y], r, sack).filled(true).num_segments(28).build();
+            dl.add_circle([x, y], r, edge).thickness(2.5 * s).num_segments(28).build();
+            dl.add_line([x - r * 0.45, y - r * 0.95], [x + r * 0.45, y - r * 0.95], edge).thickness(5.0 * size).build();
+            dl.add_text([x - mark[0] / 2.0, y - mark[1] / 2.0], rgb(0x1F, 0x7A, 0x2E), "$");
+        }
+    }
+
     /// A dial at the bottom centre with the speed in km/h.
     fn draw_speed(&self, ui: &Ui, fonts: &Fonts) {
         let speed = *SPEED.lock().unwrap_or_else(|e| e.into_inner());
@@ -542,6 +581,7 @@ impl ImguiRenderLoop for Overlay {
             self.draw_menu(ui, fonts, &frame);
         }
         // Each takes the foreground draw list in turn (imgui allows one handle at a time).
+        self.draw_bags(ui, fonts);
         self.draw_speed(ui, fonts);
         self.draw_toasts(ui, fonts);
     }
