@@ -25,21 +25,20 @@ class MenuFontBold extends Font {}
 
 class MenuView extends Sprite {
 	// Yasmani: a clean GTA-style mod menu. Stage pixels (the stage is 1920x1080).
-	static var X = 72.0;
-	static var Y = 72.0;
-	static inline var W = 460.0;
-	static inline var BANNER_H = 96.0;
-	static inline var ACCENT_H = 4.0;
-	static inline var SUB_H = 36.0;
+	// Layout close to Menyoo DX12's look (our own drawing): a compact panel, stage pixels (1920x1080).
+	static var X = 126.0;
+	static var Y = 123.0;
+	static inline var W = 380.0;
+	static inline var HEAD_H = 78.0;
 	static inline var ROW_H = 36.0;
-	static inline var FOOT_H = 26.0;
-	static inline var PAD = 14.0;
-	static inline var MAX_ROWS = 10;
+	static inline var FOOT_H = 30.0;
+	static inline var PAD = 12.0;
+	static inline var R = 14.0;
+	static inline var MAX_ROWS = 13;
 	/** The whole menu is drawn at this size, growing from its top-left corner. */
-	public static var SCALE = 1.5;
-	/** Look set by `yasmani_style` (flags: 1 description, 2 footer, 4 counter, 8 logo, 16 banner gradient, 32 centred labels, 64 bold options). */
-	static var FLAGS = 1 | 2 | 4 | 8 | 16;
-
+	public static var SCALE = 1.0;
+	/** Look set by `yasmani_style` (flags: 1 description, 2 footer, 4 counter, 8 logo, 16 header gradient, 32 centred labels, 64 bold options, 128 themed logo, 256 key hints). */
+	static var FLAGS = 1 | 2 | 4 | 8 | 16 | 256;
 	static var NAME = "YASMANI";
 	// Brand colours, taken from the Projet Yasmani logo (branding/yasmani-logo.svg).
 	static var SUN_TOP = 0x0B76E0;
@@ -49,31 +48,32 @@ class MenuView extends Sprite {
 	static var SUN_LOW = 0xFF9A3C;
 	static var OUTLINE = 0x1C0430;
 	static var RIM = 0x5B2AA3;
-	static var ACCENT = 0xF0287A;
-	static var ACCENT_DARK = 0xB0136F;
-	static var ACCENT_2 = 0xFF9A3C;
-	static var BANNER_TOP = 0x140A2A;
-	static var BANNER_BOTTOM = 0x07030F;
-	static var PANEL = 0x0B0716;
-	static var PANEL_ALPHA = 0.86;
-	static var ROW_ALT = 0x140B26;
-	static var HIGHLIGHT = 0xF2F2F2;
-	static var TEXT = 0xF2F2F2;
-	static var TEXT_DIM = 0x9A93B0;
-	static var TEXT_DARK = 0x0C0C0C;
-	static var RULE = 0x2A1F45;
+	static var ACCENT = 0x2EE6E6;
+	static var ACCENT_DARK = 0x0E6F78;
+	static var ACCENT_2 = 0x18B4C6;
+	static var BANNER_TOP = 0x2EE6E6;
+	static var BANNER_BOTTOM = 0x18B4C6;
+	static var PANEL = 0x0E1A24;
+	static var PANEL_ALPHA = 0.96;
+	static var ROW_ALT = 0x0E1A24;
+	static var HIGHLIGHT = 0xF7FAFB;
+	static var TEXT = 0xE4EEF2;
+	static var TEXT_DIM = 0x86A2AE;
+	static var TEXT_DARK = 0x0A141B;
+	static var RULE = 0x2EE6E6;
 
 	var bg:Shape;
 	var title:TextField;
-	var tag:TextField;
-	var sub:TextField;
 	var counter:TextField;
 	var labels:Array<TextField> = [];
 	var details:Array<TextField> = [];
+	var chevrons:Array<TextField> = [];
 	var footer:TextField;
 	var description:TextField;
+	var hints:Array<TextField> = [];
 	var regular:String;
 	var bold:String;
+	var hintShape:Shape;
 
 	public function new() {
 		super();
@@ -82,23 +82,31 @@ class MenuView extends Sprite {
 		regular = new MenuFont().fontName;
 		bold = new MenuFontBold().fontName;
 		bg = new Shape();
+		bg.filters = [new flash.filters.DropShadowFilter(6, 90, 0x000000, 0.55, 18, 18, 1, 2)];
 		addChild(bg);
-		title = text(bold, 44, TEXT, TextFormatAlign.LEFT);
-		tag = text(regular, 12, ACCENT_2, TextFormatAlign.RIGHT);
-		sub = text(bold, 16, ACCENT, TextFormatAlign.LEFT);
-		counter = text(regular, 16, TEXT_DIM, TextFormatAlign.RIGHT);
+		hintShape = new Shape();
+		addChild(hintShape);
+		title = text(bold, 30, 0xFFFFFF, TextFormatAlign.CENTER);
+		title.filters = [new flash.filters.GlowFilter(0x06222A, 1.0, 4, 4, 8, 2)];
+		counter = text(bold, 14, TEXT_DARK, TextFormatAlign.RIGHT);
 		for (i in 0...MAX_ROWS) {
-			labels.push(text(regular, 19, TEXT, TextFormatAlign.LEFT));
-			details.push(text(bold, 16, TEXT, TextFormatAlign.RIGHT));
+			labels.push(text(regular, 16, TEXT, TextFormatAlign.LEFT));
+			details.push(text(regular, 13, TEXT, TextFormatAlign.CENTER));
+			chevrons.push(text(bold, 16, TEXT_DIM, TextFormatAlign.RIGHT));
 		}
-		footer = text(regular, 13, TEXT_DIM, TextFormatAlign.CENTER);
-		description = text(regular, 16, TEXT, TextFormatAlign.LEFT);
+		footer = text(bold, 14, TEXT_DARK, TextFormatAlign.LEFT);
+		description = text(regular, 15, TEXT, TextFormatAlign.LEFT);
 		description.wordWrap = true;
 		description.multiline = true;
-		scaleX = scaleY = SCALE;
-		x = X * (1 - SCALE);
-		y = Y * (1 - SCALE);
+		for (i in 0...8) hints.push(text(i % 2 == 0 ? regular : bold, 13, i % 2 == 0 ? TEXT : TEXT_DARK, TextFormatAlign.CENTER));
 		visible = false;
+	}
+
+	function rrect(x:Float, y:Float, w:Float, h:Float, r:Float, color:Int, alpha:Float, ?g:flash.display.Graphics) {
+		var gr = g == null ? bg.graphics : g;
+		gr.beginFill(color, alpha);
+		gr.drawRoundRect(x, y, w, h, r, r);
+		gr.endFill();
 	}
 
 	function text(font:String, size:Int, color:Int, align:TextFormatAlign):TextField {
@@ -221,85 +229,165 @@ class MenuView extends Sprite {
 	@:keep public function yasmani_set(titleText:String, search:String, counterText:String, rows:String, highlighted:Int,
 			descriptionText:String):Bool {
 		bg.graphics.clear();
-		var y = Y;
-
-		// Banner: the menu's name beside the brush "Y" of the logo, on a dark violet gradient.
-		if (FLAGS & 16 != 0) vgradient(X, y, W, BANNER_H, BANNER_TOP, BANNER_BOTTOM) else rect(X, y, W, BANNER_H, BANNER_TOP, 1.0);
-		rect(X, y, 4, BANNER_H, ACCENT, 1.0);
-		if (FLAGS & 8 != 0) brushY(X + 10, y + 8, 0.092);
-		place(title, X + 78, y + 14, W - 92, 60, NAME);
-		place(tag, X + 78, y + BANNER_H - 26, W - 92, 20, "MOD MENU  ·  PROJET YASMANI");
-		y += BANNER_H;
-		hgradient(X, y, W, ACCENT_H);
-		y += ACCENT_H;
-
-		// Page bar: the page's name (or the search), the position on the right.
-		rect(X, y, W, SUB_H, PANEL, 0.95);
-		var page = titleText == null || titleText == "" || titleText == "YASMANI" ? "MAIN MENU" : titleText.toUpperCase();
-		var subText = search == null ? page : "SEARCH: " + search.toUpperCase() + "_";
-		place(sub, X + PAD, y + 8, W - 2 * PAD - 90, SUB_H, subText);
-		place(counter, X + W - PAD - 90, y + 8, 90, SUB_H, FLAGS & 4 != 0 ? counterText : "");
-		y += SUB_H;
-		rect(X, y, W, 1, RULE, 1.0);
-		y += 1;
-
+		hintShape.graphics.clear();
 		var lines = rows == null || rows == "" ? [] : rows.split("\n");
+		var n = lines.length == 0 ? 1 : lines.length;
+		var bodyH = n * ROW_H + 10;
+		var totalH = HEAD_H + bodyH + (FLAGS & 2 != 0 ? FOOT_H : 0);
+		var g = bg.graphics;
+
+		// Panel: rounded, cyan rim, dark navy body.
+		rrect(X - 2, Y - 2, W + 4, totalH + 4, R + 4, ACCENT, 0.9);
+		rrect(X, Y, W, totalH, R, PANEL, PANEL_ALPHA);
+
+		// Header: bright band (gradient), our own fine diagonal pattern, title with a dark outline.
+		var m = new flash.geom.Matrix();
+		m.createGradientBox(W, HEAD_H, Math.PI / 2, X, Y);
+		if (FLAGS & 16 != 0) g.beginGradientFill(flash.display.GradientType.LINEAR, [ACCENT, ACCENT_2], [1.0, 1.0], [0, 255], m)
+		else g.beginFill(ACCENT, 1.0);
+		g.drawRoundRectComplex(X, Y, W, HEAD_H, R, R, 0, 0);
+		g.endFill();
+		g.lineStyle(1, 0xFFFFFF, 0.12);
+		var k = 0.0;
+		while (k < W + HEAD_H) {
+			var x0 = X + k, y0 = Y;
+			var x1 = X + k - HEAD_H, y1 = Y + HEAD_H;
+			if (x1 < X) { y1 = Y + (x0 - X); x1 = X; }
+			if (x0 > X + W) { y0 = Y + (x0 - (X + W)); x0 = X + W; }
+			if (y1 > y0) { g.moveTo(x0, y0); g.lineTo(x1, y1); }
+			k += 14;
+		}
+		g.lineStyle();
+		if (FLAGS & 8 != 0) brushY(X + 10, Y + 14, 0.06);
+		var page = titleText == null || titleText == "" || titleText == "YASMANI" ? NAME : titleText;
+		place(title, X + 56, Y + 16, W - 112, 44, search == null ? page : "Recherche : " + search + "_");
+		// Search button: a dark disc with a magnifier.
+		var sx = X + W - 30, sy = Y + HEAD_H / 2;
+		g.beginFill(0x0A1A20, 0.85);
+		g.drawCircle(sx, sy, 15);
+		g.endFill();
+		g.lineStyle(2, 0xFFFFFF, 0.9);
+		g.drawCircle(sx - 2, sy - 2, 6);
+		g.moveTo(sx + 2.5, sy + 2.5);
+		g.lineTo(sx + 8, sy + 8);
+		g.lineStyle();
+
+		// Rows.
+		var y = Y + HEAD_H + 6;
 		for (i in 0...MAX_ROWS) {
 			var on = i < lines.length;
 			labels[i].visible = on;
-			details[i].visible = on;
+			details[i].visible = false;
+			chevrons[i].visible = false;
 			if (!on) continue;
 			var f = lines[i].split("\t");
 			var kind = f[0];
 			var hi = i == highlighted;
-			var color = hi ? TEXT_DARK : TEXT;
-			if (hi) {
-				rect(X, y, W, ROW_H, HIGHLIGHT, 1.0);
-				rect(X, y, 4, ROW_H, ACCENT, 1.0);
-			} else {
-				rect(X, y, W, ROW_H, (i % 2 == 1) ? ROW_ALT : PANEL, PANEL_ALPHA);
+			var label = f.length > 1 ? f[1] : "";
+			var detail = f.length > 2 ? f[2] : "";
+			if (kind == "h") {
+				// Section caption: thin cyan rules around a small uppercase title.
+				g.lineStyle(1, RULE, 0.6);
+				g.moveTo(X + PAD, y + ROW_H / 2); g.lineTo(X + W / 2 - 110, y + ROW_H / 2);
+				g.moveTo(X + W / 2 + 110, y + ROW_H / 2); g.lineTo(X + W - PAD, y + ROW_H / 2);
+				g.lineStyle();
+				var lf = labels[i].defaultTextFormat; lf.align = TextFormatAlign.CENTER; lf.size = 11; lf.font = bold;
+				labels[i].defaultTextFormat = lf;
+				place(labels[i], X + W / 2 - 110, y + 10, 220, ROW_H, label.toUpperCase(), ACCENT);
+				y += ROW_H;
+				continue;
 			}
-			var right = "";
-			var rightColor = color;
+			if (hi) rrect(X + 8, y + 3, W - 16, ROW_H - 6, ROW_H - 6, HIGHLIGHT, 1.0);
+			var color = hi ? TEXT_DARK : TEXT;
+			// Small icon: a square for submenus, a ring otherwise.
+			if (kind == "s") rrect(X + 18, y + 14, 8, 8, 3, hi ? TEXT_DARK : ACCENT, 1.0);
+			else {
+				g.lineStyle(1.5, hi ? TEXT_DARK : ACCENT, 1.0);
+				g.drawCircle(X + 22, y + ROW_H / 2, 3.5);
+				g.lineStyle();
+			}
+			var lf = labels[i].defaultTextFormat;
+			lf.font = (hi || FLAGS & 64 != 0) ? bold : regular;
+			lf.size = 16;
+			lf.align = FLAGS & 32 != 0 ? TextFormatAlign.CENTER : TextFormatAlign.LEFT;
+			labels[i].defaultTextFormat = lf;
+			var right = 34.0;
 			switch (kind) {
 				case "s":
-					right = "›";
-				case "1":
-					right = "ON";
-					rightColor = hi ? ACCENT_DARK : ACCENT;
-				case "0":
-					right = "OFF";
-					rightColor = hi ? 0x666666 : TEXT_DIM;
+					chevrons[i].visible = true;
+					place(chevrons[i], X + W - PAD - 24, y + 7, 22, ROW_H, "›", hi ? TEXT_DARK : TEXT_DIM);
+					right = 34;
+				case "1", "0":
+					g.beginFill(kind == "1" ? 0x3BD16F : 0x5A6670, 1.0);
+					g.drawCircle(X + W - PAD - 12, y + ROW_H / 2, 6);
+					g.endFill();
+					right = 34;
 				default:
-					right = f.length > 2 ? f[2] : "";
-					if (!hi) rightColor = TEXT_DIM;
+					if (detail != "") {
+						var pw = Math.min(150.0, 14.0 + detail.length * 7.2);
+						rrect(X + W - PAD - 6 - pw, y + 7, pw, ROW_H - 14, ROW_H - 14, hi ? 0x23333E : 0x1E2E3A, 1.0);
+						details[i].visible = true;
+						place(details[i], X + W - PAD - 6 - pw, y + 9, pw, ROW_H - 14, detail, 0xDCEBF0);
+						right = pw + 22;
+					}
 			}
-			place(labels[i], X + PAD + 2, y + 6, W - 2 * PAD - 150, ROW_H, f.length > 1 ? f[1] : "", color);
-			place(details[i], X + W - PAD - 190, y + 8, 190, ROW_H, right, rightColor);
+			place(labels[i], X + 36, y + 7, W - 36 - right - PAD, ROW_H, label, color);
 			y += ROW_H;
 		}
 		if (lines.length == 0) {
-			rect(X, y, W, ROW_H, PANEL, PANEL_ALPHA);
 			labels[0].visible = true;
-			place(labels[0], X + PAD + 2, y + 6, W - 2 * PAD, ROW_H, "No matches", TEXT_DIM);
+			place(labels[0], X + 36, y + 7, W - 60, ROW_H, "Aucune correspondance", TEXT_DIM);
 			y += ROW_H;
 		}
 
-		// Footer: a slim bar that closes the list.
-		rect(X, y, W, 1, RULE, 1.0);
-		y += 1;
-		rect(X, y, W, FOOT_H, PANEL, 0.95);
-		place(footer, X, y + 4, W, FOOT_H, FLAGS & 2 != 0 ? NAME + "  ·  " + (counterText == null ? "" : counterText) : "");
-		y += FOOT_H;
+		// Footer: cyan strip, menu key and name at left, position at right.
+		var fy = Y + HEAD_H + bodyH;
+		footer.visible = FLAGS & 2 != 0;
+		counter.visible = FLAGS & 2 != 0 && FLAGS & 4 != 0;
+		if (FLAGS & 2 != 0) {
+			var fm = new flash.geom.Matrix();
+			fm.createGradientBox(W, FOOT_H, 0, X, fy);
+			g.beginGradientFill(flash.display.GradientType.LINEAR, [ACCENT_2, ACCENT], [1.0, 1.0], [0, 255], fm);
+			g.drawRoundRectComplex(X, fy, W, FOOT_H, 0, 0, R, R);
+			g.endFill();
+			place(footer, X + PAD, fy + 6, W / 2, FOOT_H, "F4  •  " + NAME, TEXT_DARK);
+			place(counter, X + W - PAD - 120, fy + 6, 120, FOOT_H, counterText == null ? "" : StringTools.replace(counterText, "/", " / "), TEXT_DARK);
+		}
 
+		// Description under the panel.
 		var hasDescription = FLAGS & 1 != 0 && descriptionText != null && descriptionText != "";
 		description.visible = hasDescription;
 		if (hasDescription) {
-			y += 6;
-			rect(X, y, W, 3, ACCENT, 1.0);
-			place(description, X + PAD, y + 10, W - 2 * PAD, 60, descriptionText);
+			var dy = Y + totalH + 10;
+			place(description, X + PAD, dy + 8, W - 2 * PAD, 60, descriptionText, TEXT);
 			description.autoSize = TextFieldAutoSize.LEFT;
-			rect(X, y + 3, W, description.height + 16, PANEL, PANEL_ALPHA);
+			rrect(X, dy, W, description.height + 16, 10, PANEL, 0.92);
+			rrect(X, dy, 4, description.height + 16, 2, ACCENT, 1.0);
+		}
+
+		// Key hints, bottom right of the screen (stage coordinates, whatever the menu's scale).
+		var show = FLAGS & 256 != 0;
+		for (t in hints) t.visible = show;
+		if (show) {
+			var items = [["Retour", "BKSP"], ["Valider", "ENTRÉE"], ["Épingler", "TAB"], ["Page", "PGUP / PGDN"]];
+			var s = 1 / SCALE;
+			var hx = (1920 - 560 - x) * s, hy = (1080 - 58 - this.y) * s;
+			rrect(hx, hy, 540 * s, 34 * s, 10 * s, 0x0A141B, 0.88, hintShape.graphics);
+			hintShape.graphics.lineStyle(1, ACCENT, 0.7);
+			hintShape.graphics.moveTo(hx + 10 * s, hy + 34 * s); hintShape.graphics.lineTo(hx + 530 * s, hy + 34 * s);
+			hintShape.graphics.lineStyle();
+			var cx = hx + 12 * s;
+			for (j in 0...4) {
+				var lab = hints[j * 2], cap = hints[j * 2 + 1];
+				var lw = (items[j][0].length * 7.5 + 6) * s, cw = (items[j][1].length * 7.6 + 14) * s;
+				lab.scaleX = lab.scaleY = s;
+				cap.scaleX = cap.scaleY = s;
+				place(lab, cx, hy + 8 * s, lw / s, 22, items[j][0], TEXT);
+				cx += lw;
+				rrect(cx, hy + 7 * s, cw, 20 * s, 8 * s, 0xF2F6F7, 1.0, hintShape.graphics);
+				place(cap, cx, hy + 9 * s, cw / s, 22, items[j][1], TEXT_DARK);
+				cx += cw + 14 * s;
+			}
 		}
 		visible = true;
 		return true;
@@ -344,12 +432,6 @@ class MenuView extends Sprite {
 			f.font = FLAGS & 64 != 0 ? bold : regular;
 			t.defaultTextFormat = f;
 		}
-		var tf = sub.defaultTextFormat;
-		tf.color = ACCENT;
-		sub.defaultTextFormat = tf;
-		var tg = tag.defaultTextFormat;
-		tg.color = ACCENT_2;
-		tag.defaultTextFormat = tg;
 		return true;
 	}
 

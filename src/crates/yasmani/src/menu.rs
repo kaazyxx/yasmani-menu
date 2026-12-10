@@ -191,7 +191,7 @@ pub static SOUNDS: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBo
 
 /// The menu's look: position (stage pixels, 1920x1080), scale (hundredths), colours (0xRRGGBB), panel
 /// alpha (hundredths), flags (1 description, 2 footer, 4 counter, 8 logo, 16 banner gradient, 32
-/// centred labels, 64 bold options, 128 accent bar in the theme colours) and the title. A mod sets it
+/// centred labels, 64 bold options, 128 logo in the theme colours, 256 key hints) and the title. A mod sets it
 /// with [`set_style`]; the runtime hands it to the menu movie (`yasmani_style`) before the next draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Style {
@@ -212,22 +212,22 @@ pub struct Style {
 }
 
 impl Style {
-    /// The movie's own look (Projet Yasmani colours, top-left, 1.5x).
+    /// The movie's own look (compact cyan / navy panel, top-left, 1.0x).
     pub const DEFAULT: Style = Style {
-        x: 72,
-        y: 72,
-        scale: 150,
-        accent: 0xF0287A,
-        accent2: 0xFF9A3C,
-        banner_top: 0x140A2A,
-        banner_bottom: 0x07030F,
-        panel: 0x0B0716,
-        panel_alpha: 86,
-        highlight: 0xF2F2F2,
-        text: 0xF2F2F2,
-        text_dim: 0x9A93B0,
-        row_alt: 0x140B26,
-        flags: 1 | 2 | 4 | 8 | 16,
+        x: 126,
+        y: 123,
+        scale: 100,
+        accent: 0x2EE6E6,
+        accent2: 0x18B4C6,
+        banner_top: 0x2EE6E6,
+        banner_bottom: 0x18B4C6,
+        panel: 0x0E1A24,
+        panel_alpha: 96,
+        highlight: 0xF7FAFB,
+        text: 0xE4EEF2,
+        text_dim: 0x86A2AE,
+        row_alt: 0x0E1A24,
+        flags: 1 | 2 | 4 | 8 | 16 | 256,
     };
 }
 
@@ -324,7 +324,7 @@ pub enum Event {
 }
 
 /// How many rows a page shows at once; more scroll.
-pub const VISIBLE_ROWS: usize = 10;
+pub const VISIBLE_ROWS: usize = 13;
 /// The longest search text.
 pub const MAX_SEARCH: usize = 40;
 

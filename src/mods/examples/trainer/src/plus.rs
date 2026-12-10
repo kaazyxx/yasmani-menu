@@ -169,10 +169,10 @@ pub fn def(o: O) -> Def {
         SpoonCollision => d("Collision de l'objet sélectionné", "", t, &[crate::extras::n::SET_ENTITY_COLLISION]),
         SubTheme => d("Thème du menu", "Couleurs, position, taille, titre, police, lignes affichées.", K::Sub(more::P_THEME), &[]),
         ThemePreset => d("Thème", "Gauche / droite : 19 thèmes (Classique cyan, Rouge sang, Cyberpunk...).", K::Val(names(0, crate::theme::PRESET_NAMES)), &[]),
-        MenuX => d("Position horizontale", "Pixels depuis la gauche (écran 1920).", K::Val(spec(0, 1400, 20, 72, Show::Int(" px"))), &[]),
-        MenuY => d("Position verticale", "Pixels depuis le haut (écran 1080).", K::Val(spec(0, 700, 20, 72, Show::Int(" px"))), &[]),
-        MenuScale => d("Taille du menu", "1,50 : taille d'origine.", K::Val(spec(60, 220, 5, 150, Show::Hundredth("x"))), &[]),
-        PanelAlpha => d("Opacité du fond", "", K::Val(spec(30, 100, 5, 86, Show::Int(" %"))), &[]),
+        MenuX => d("Position horizontale", "Pixels depuis la gauche (écran 1920).", K::Val(spec(0, 1500, 20, 126, Show::Int(" px"))), &[]),
+        MenuY => d("Position verticale", "Pixels depuis le haut (écran 1080).", K::Val(spec(0, 700, 20, 123, Show::Int(" px"))), &[]),
+        MenuScale => d("Taille du menu", "1,00 : taille d'origine.", K::Val(spec(60, 220, 5, 100, Show::Hundredth("x"))), &[]),
+        PanelAlpha => d("Opacité du fond", "", K::Val(spec(30, 100, 2, 96, Show::Int(" %"))), &[]),
         ColAccent => d("Couleur d'accent", "", K::Val(names(0, crate::theme::COL_NAMES)), &[]),
         ColAccent2 => d("Couleur d'accent 2", "", K::Val(names(0, crate::theme::COL_NAMES)), &[]),
         ColBanner => d("Couleur du bandeau", "", K::Val(names(0, crate::theme::COL_NAMES)), &[]),
@@ -186,7 +186,8 @@ pub fn def(o: O) -> Def {
         BannerGradient => d("Dégradé du bandeau", "", t, &[]),
         CenterOptions => d("Options centrées", "", t, &[]),
         BoldOptions => d("Police grasse pour les options", "", t, &[]),
-        ThemeAccentBar => d("Barre et logo aux couleurs du thème", "", t, &[]),
+        ThemeAccentBar => d("Logo aux couleurs du thème", "", t, &[]),
+        KeyHints => d("Aide des touches (bas à droite)", "Retour, Valider, Épingler, Page.", t, &[]),
         MenuTitle => d("Titre du menu", "Tape le nom affiché dans le bandeau.", a, &[]),
         MenuSnap => d("Remettre le menu en haut à gauche", "", a, &[]),
         ThemeSave => d("Sauvegarder ce thème", "", a, &[]),
@@ -394,7 +395,7 @@ pub fn switch(g: &Game<'_>, o: O, want: bool) -> Result<bool> {
             Ok(true)
         }
         O::ShowDescription | O::ShowFooter | O::ShowCounter | O::ShowLogo | O::BannerGradient | O::CenterOptions | O::BoldOptions
-        | O::ThemeAccentBar => {
+        | O::ThemeAccentBar | O::KeyHints => {
             set_on(o, want);
             crate::theme::apply(g);
             Ok(true)
@@ -699,8 +700,8 @@ pub fn act(g: &Game<'_>, o: O) -> Result<()> {
             })?;
         }
         O::MenuSnap => {
-            set_val(O::MenuX, 72);
-            set_val(O::MenuY, 72);
+            set_val(O::MenuX, 126);
+            set_val(O::MenuY, 123);
             crate::theme::apply(g);
         }
         O::ThemeSave => crate::theme::save_as(g)?,

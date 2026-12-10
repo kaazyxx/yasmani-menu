@@ -205,7 +205,7 @@ opts! {
     SubChaos, RainbowPaint, RainbowTraffic, RainbowPeds, ChaosMode, ChaosSeconds, ChaosEvent, ChaosVehicle, CopyModel, CopyLastVehicle,
     CopyLastProp, CopyPos, CopyWorn, PortalA, PortalB, PortalClear, TpToFreecam, TpToSelected, TpDeepOcean, TpNearestPlace, WaypointXY,
     TpLeft, TpRight, GeoFence, GeoFenceRadius, RandomTime, SubMacros, IgniteSelf, IgniteVehicle, IgniteNearby, FreezeVeh,
-    KeepEngineOn, ClearSpawned, BreatheFire,
+    KeepEngineOn, ClearSpawned, BreatheFire, KeyHints,
 }
 
 const N: usize = ALL.len();
@@ -904,8 +904,8 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
         P_SETTINGS => ("Paramètres", &[SubTheme, Sounds, TestSound, SubKeys, ClearKeys, ClearFavourites, ResetAll, About]),
         P_THEME => ("Thème du menu", &[
             ThemePreset, MenuX, MenuY, MenuScale, PanelAlpha, ColAccent, ColAccent2, ColBanner, ColPanel, ColHighlight, ColText,
-            ShowDescription, ShowFooter, ShowCounter, ShowLogo, BannerGradient, CenterOptions, BoldOptions, ThemeAccentBar, MenuTitle,
-            MenuSnap, ThemeSave, SubThemes, ThemeReset,
+            ShowDescription, ShowFooter, ShowCounter, ShowLogo, BannerGradient, CenterOptions, BoldOptions, ThemeAccentBar, KeyHints,
+            MenuTitle, MenuSnap, ThemeSave, SubThemes, ThemeReset,
         ]),
         P_KEYS => ("Raccourcis", &[KbNoclip, KbGod, KbWaypoint, KbRepair, KbClean, KbClearWanted, KbSuperJump, KbTelekinesis, KbSpawnLast, KbRagdoll]),
         _ => return None,

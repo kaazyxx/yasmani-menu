@@ -53,7 +53,8 @@ pub const COL_NAMES: &[&str] = &[
 
 /// Presets: (name, accent, accent 2, banner top, banner bottom, panel, highlight, text, dim, alternate row).
 pub const PRESETS: &[(&str, u32, u32, u32, u32, u32, u32, u32, u32, u32)] = &[
-    ("Yasmani (défaut)", 0xF0287A, 0xFF9A3C, 0x140A2A, 0x07030F, 0x0B0716, 0xF2F2F2, 0xF2F2F2, 0x9A93B0, 0x140B26),
+    ("Cyan (défaut)", 0x2EE6E6, 0x18B4C6, 0x2EE6E6, 0x18B4C6, 0x0E1A24, 0xF7FAFB, 0xE4EEF2, 0x86A2AE, 0x0E1A24),
+    ("Yasmani rose", 0xF0287A, 0xFF9A3C, 0x140A2A, 0x07030F, 0x0B0716, 0xF2F2F2, 0xF2F2F2, 0x9A93B0, 0x140B26),
     ("Classique (cyan)", 0x2EC4D6, 0x1A8FA0, 0x0E2A33, 0x061419, 0x081216, 0xEAF9FB, 0xEAF9FB, 0x8AB3BA, 0x0E1E23),
     ("Rouge sang", 0xC2102F, 0xFF5F5A, 0x2A060C, 0x0F0204, 0x120507, 0xF5E6E8, 0xF5E6E8, 0xB08A90, 0x220A0E),
     ("Magenta cyberpunk", 0xE0279B, 0x00E5FF, 0x1F0624, 0x0A020D, 0x10061A, 0xF2F2F2, 0xF2F2F2, 0xA08FB8, 0x1C0B2A),
@@ -75,14 +76,14 @@ pub const PRESETS: &[(&str, u32, u32, u32, u32, u32, u32, u32, u32, u32)] = &[
 ];
 
 pub const PRESET_NAMES: &[&str] = &[
-    "Yasmani (défaut)", "Classique (cyan)", "Rouge sang", "Magenta cyberpunk", "Violet profond", "Bleu électrique", "Cyan électrique",
+    "Cyan (défaut)", "Yasmani rose", "Classique (cyan)", "Rouge sang", "Magenta cyberpunk", "Violet profond", "Bleu électrique", "Cyan électrique",
     "Aurore émeraude", "Jaune or", "Rose vif", "Indigo minuit", "Or solaire", "Noir furtif", "Coucher orange", "Synthwave magenta",
     "Synthwave rose", "Vert toxique", "Néon perso", "Moderne (clair)",
 ];
 
 /// Colours chosen by element (palette index; -1: the preset's).
 const COLOUR_OPTS: [O; 6] = [O::ColAccent, O::ColAccent2, O::ColBanner, O::ColPanel, O::ColHighlight, O::ColText];
-const FLAG_OPTS: [(O, u32); 8] = [
+const FLAG_OPTS: [(O, u32); 9] = [
     (O::ShowDescription, 1),
     (O::ShowFooter, 2),
     (O::ShowCounter, 4),
@@ -91,6 +92,7 @@ const FLAG_OPTS: [(O, u32); 8] = [
     (O::CenterOptions, 32),
     (O::BoldOptions, 64),
     (O::ThemeAccentBar, 128),
+    (O::KeyHints, 256),
 ];
 
 /// The look the options describe now.
