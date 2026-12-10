@@ -1939,6 +1939,29 @@ pub unsafe fn item_hashes(inventory: usize) -> Vec<u32> {
 }
 
 /// An item definition: `(type hash, name label)`, or `None` if the game defines no such item.
+/// Where the game keeps how much of item `hash` one can carry: the `u32` at +0xA0 of the block
+/// the item's definition record points to at +0x40 (for `CURRENCY_CASH` on build 0x6AF783D4 it
+/// reads 20000, the wallet's maximum). `None` if the item or the block isn't there.
+pub fn item_carry_limit(hash: u32) -> Option<*mut u32> {
+    // SAFETY: the registry global is pinned by a verified read site; every pointer is checked
+    // readable before it is followed.
+    unsafe {
+        let registry = rd::<usize>(game_addr(g::ITEMDEF_REGISTRY));
+        if registry == 0 {
+            return None;
+        }
+        let rec = game_fn!(g::ITEMDEF_FIND, fn(usize, u32) -> usize)(registry, hash);
+        if rec == 0 {
+            return None;
+        }
+        let block = rd::<usize>(rec + 0x40);
+        if !plausible(block) || !crate::sys::query(block + 0xA0).is_some_and(|r| r.readable()) {
+            return None;
+        }
+        Some((block + 0xA0) as *mut u32)
+    }
+}
+
 pub fn item_def(hash: u32) -> Option<(u32, u32)> {
     // SAFETY: the registry global is pinned by a verified read site; the record is the game's.
     unsafe {

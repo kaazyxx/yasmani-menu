@@ -154,7 +154,7 @@ opts! {
     Traffic, PedDensity, Parked, NoCops, NoTrains, NoBoats, Flee, SubNearby, ExplosionType, ExplosionAhead,
     AntiGravity, Meteors, StopFires, AutoMissions, AllMissions,
     // Nouveautés.
-    Gang, Panic, WaterDrive, Speedometer, CorpseRain, BagRain,
+    Gang, Panic, WaterDrive, Speedometer, CorpseRain, BagRain, BigWallet,
     // Nearby.
     KillPeds, FreezePeds, UnfreezePeds, FreezeVehs, UnfreezeVehs, ExplodeVehs, RepairVehs, LaunchVehs, LaunchPeds,
     Riot, Surrender, ArmPeds, DisarmPeds,
@@ -640,6 +640,7 @@ pub fn def(o: O) -> Def {
         Speedometer => d("Compteur de vitesse", "Un compteur en bas de l'écran quand tu conduis.", t, &[]),
         CorpseRain => d("Pluie de cadavres riches", "Des corps tombent du ciel autour de toi, avec 10 000 $ chacun : marche dessus pour les ramasser.", t, &[]),
         BagRain => d("Pluie de sacs de billets", "De vrais sacs de billets tombent autour de toi : marche dessus pour remplir ton portefeuille au maximum.", t, &[]),
+        BigWallet => d("Portefeuille illimité", "Tu peux garder jusqu'à 999 999 999 $ sur toi au lieu de 20 000 $.", t, &[]),
         Meteors => d("Mode pluie de météores", "Des explosions tombent au hasard autour de toi.", t, &[]),
         StopFires => d("Éteindre les feux proches", "Tous les feux à 60 m.", a, &[]),
         KillPeds => d("Tuer les PNJ proches", "Dans un rayon de 50 m.", a, &[]),
@@ -907,9 +908,9 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
             PresetRoof, PresetBumper, AttachReset, DetachSelected, DetachAll, SelectedScale, SelectedScale2, SubMaps,
             SpoonAddVehicle, SpoonGrab, SpoonBring, SpoonClone, SpoonCollision,
         ]),
-        crate::extras::MONEY => ("Argent", &[MoneyRain, Cash1k, Cash10k, Cash100k, Cash1m]),
+        crate::extras::MONEY => ("Argent", &[BigWallet, MoneyRain, Cash1k, Cash10k, Cash100k, Cash1m]),
         P_MISC => ("Divers", &[SubCamera, SubFilters, SubHud, SubVisuals, SubRadio, SubChaos, SubMacros, Inspect, Look, LogPosition, CopyModel, CopyLastVehicle, CopyLastProp, CopyPos, CopyWorn]),
-        P_NEW => ("Nouveautés", &[Gang, Panic, WaterDrive, Speedometer, CorpseRain, BagRain]),
+        P_NEW => ("Nouveautés", &[Gang, Panic, WaterDrive, Speedometer, BigWallet, CorpseRain, BagRain]),
         P_CHAOS => ("Chaos et arc-en-ciel", &[ClearSpawned, IgniteNearby, ChaosMode, ChaosSeconds, ChaosEvent, ChaosVehicle, RainbowPaint, RainbowTraffic, RainbowPeds]),
         P_CAMERA => ("Caméra", &[FirstPerson, FreeCam, FreeCamSpeed, FreeCamFov, CamRoll, ShakeAmp, StopShake, NoShake, DollyAdd, DollyPlay, DollyStop, DollyClear, DollyLoop, DollySeconds, DollyStatus]),
         P_FILTERS => ("Filtres d'écran", &[Filter, FilterStrength, NightVision, ClearFx]),
@@ -1470,6 +1471,9 @@ fn release(g: &Game<'_>, o: O) {
         O::Gang => gang_stop(g),
         O::Speedometer => g.overlay_speed(-1.0),
         O::WaterDrive | O::CorpseRain | O::BagRain => {}
+        O::BigWallet => {
+            let _ = g.set_wallet_unlimited(false);
+        }
         _ => crate::plus::release(g, o),
     }
 }
@@ -1759,6 +1763,10 @@ fn hold(g: &Game<'_>, o: O, frame: bool) {
         O::Gang => gang(g),
         O::CorpseRain => corpse_rain(g),
         O::BagRain => bag_rain(g),
+        // Again and again: loading a save reads the limit anew.
+        O::BigWallet => {
+            let _ = g.set_wallet_unlimited(true);
+        }
         O::Meteors => {
             let now = g.now_ms();
             if now.saturating_sub(EVENT_AT.load(Relaxed)) >= 1500 {

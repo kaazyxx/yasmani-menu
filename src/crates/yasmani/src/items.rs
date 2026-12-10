@@ -174,6 +174,30 @@ impl Ped<'_> {
     }
 }
 
+/// The most cash the game lets the player carry.
+pub const WALLET_LIMIT: u32 = 20_000;
+/// The raised limit.
+pub const WALLET_RAISED: u32 = 999_999_999;
+
+impl Game<'_> {
+    /// Raises how much cash can be carried to [`WALLET_RAISED`], or puts the game's own limit
+    /// back. Lasts until the game closes. Refused if the value found isn't one of the two (a
+    /// different game build).
+    pub fn set_wallet_unlimited(&self, on: bool) -> Result<()> {
+        let limit = engine::item_carry_limit(Item::CURRENCY_CASH.0).ok_or(Error::NotFound)?;
+        // SAFETY: a readable word of the game's item data, checked to hold the limit before it
+        // is written.
+        unsafe {
+            let now = limit.read_volatile();
+            if now != WALLET_LIMIT && now != WALLET_RAISED {
+                return Err(Error::Refused("the wallet limit isn't where this build keeps it"));
+            }
+            limit.write_volatile(if on { WALLET_RAISED } else { WALLET_LIMIT });
+        }
+        Ok(())
+    }
+}
+
 /// The player's money as the game itself counts it (its own balance getters), in dollars.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Balances {
