@@ -3286,7 +3286,8 @@ fn panic_button(g: &Game<'_>) -> Result<()> {
         .into_iter()
         .filter(|(_, i)| i.kind == safe)
         .filter_map(|(_, i)| i.position)
-        .find(|p| p.x.abs() < 20000.0 && p.y.abs() < 20000.0);
+        // (0, 0): the marker of a safehouse the player is inside, not a place.
+        .find(|p| p.x.abs() < 20000.0 && p.y.abs() < 20000.0 && (p.x.abs() > 1.0 || p.y.abs() > 1.0));
     // Inside the safehouse its marker leaves the map: use where it was last seen.
     if let Some(p) = home {
         for (slot, v) in HOME.iter().zip([p.x, p.y, p.z]) {
