@@ -200,6 +200,7 @@ fn register(m: &mut Mod) {
         Ok(())
     });
 
+    m.action("panic", Key::F3, |g| more::act(g, more::O::Panic));
     m.action("clear_wanted", Key::F7, |g| g.player()?.clear_wanted_level());
 
     m.action("invincible", Key::F9, |g| {
@@ -301,11 +302,20 @@ pub(crate) fn spawn(g: &Game<'_>, model: Model) -> Result<()> {
     if on(O::SpawnInvincible) {
         let _ = car.set_invincible(true);
     }
-    if inside {
-        me.enter(&car)
-    } else {
-        Ok(())
+    if inside && me.enter(&car).is_err() {
+        // A vehicle made this very frame can refuse its driver: try again shortly, then let the
+        // character walk in.
+        let handle = car.entity().handle()?;
+        g.after(700, move |g| {
+            let Some(car) = g.vehicle_from_handle(handle) else { return Ok(()) };
+            let me = g.player()?;
+            if me.vehicle()?.is_none() && me.enter(&car).is_err() {
+                me.enter_vehicle(&car, yasmani::Seat::Driver, yasmani::Gait::Run, Some(15_000))?;
+            }
+            Ok(())
+        });
     }
+    Ok(())
 }
 
 // Menu pages, and the rows of the fixed pages.
@@ -334,8 +344,9 @@ const NO_NPCS_RADIUS: f32 = 500.0;
 /// Rounds given with a weapon from the menu.
 const MENU_AMMO: u32 = 250;
 /// The main page: Menyoo's sections, each a page id (`None`: unload).
-const MAIN_ROWS: [(&str, &str, Option<u32>); 17] = [
+const MAIN_ROWS: [(&str, &str, Option<u32>); 18] = [
     ("Favoris", "Les options épinglées (Tab ou Y sur une ligne pour l'épingler).", Some(more::P_FAV)),
+    ("Nouveautés", "Mon gang, bouton panique, rouler sur l'eau, compteur de vitesse.", Some(more::P_NEW)),
     ("Recherche globale du menu", "Tape pour trouver une option dans tout le menu.", Some(more::P_SEARCH)),
     ("Options du joueur", "Santé, invincibilité, recherche, immunités, super-pouvoirs, no-clip, 1re personne.", Some(PLAYER)),
     ("Apparence, garde-robe et corps", "Personnages, jouer n'importe quel PNJ ou animal, tenues, vêtements.", Some(more::P_LOOK)),
@@ -376,8 +387,8 @@ const PLAYER_RELATIONSHIP: usize = 11;
 const PLAYER_CRIMINAL: usize = 12;
 const PLAYER_NOCLIP: usize = 13;
 /// Pages the global search looks through, and which can hold favourites.
-const SEARCHABLE: [u32; 31] = [
-    MAIN, PLAYER, more::P_WANTED, more::P_PROOFS, more::P_SUPER, more::P_ACTIONS, more::P_LOOK, VEHICLE, more::P_DOORS,
+const SEARCHABLE: [u32; 32] = [
+    MAIN, more::P_NEW, PLAYER, more::P_WANTED, more::P_PROOFS, more::P_SUPER, more::P_ACTIONS, more::P_LOOK, VEHICLE, more::P_DOORS,
     more::P_LIGHTS, more::P_STUNTS, more::P_AUTOPILOT, more::P_SPAWNER, more::P_WEAPONS, extras::GUNS, more::P_TELEPORT,
     more::P_WEATHER, more::P_TIME, WORLD, more::P_NEARBY, more::P_PEDS, spooner::SPOONER, extras::MONEY, more::P_MISC,
     more::P_CAMERA, more::P_FILTERS, more::P_HUD, more::P_RADIO, more::P_SETTINGS, more::P_KEYS, CHARACTER,

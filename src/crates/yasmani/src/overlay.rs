@@ -60,6 +60,31 @@ pub(crate) fn send(view: Option<&View>) -> bool {
     unsafe { f(wire.as_ptr(), wire.len()) != 0 }
 }
 
+impl crate::Game<'_> {
+    /// Shows a notification in the DirectX 12 overlay. `false` when there is no overlay (use
+    /// the game's own message then).
+    pub fn overlay_toast(&self, text: &str) -> bool {
+        // SAFETY: looks the export up in the loaded modules.
+        let Some(f) = (unsafe { yasmani_rt::win32::resolve_proc(DLL, "yasmani_overlay_toast") }) else {
+            return false;
+        };
+        let f: FrameFn = unsafe { core::mem::transmute(f) };
+        // SAFETY: a pointer and length of a live string.
+        unsafe { f(text.as_ptr(), text.len()) != 0 }
+    }
+
+    /// The speedometer of the overlay, in km/h; call it every frame, negative to hide it.
+    pub fn overlay_speed(&self, kmh: f32) {
+        // SAFETY: looks the export up in the loaded modules.
+        let Some(f) = (unsafe { yasmani_rt::win32::resolve_proc(DLL, "yasmani_overlay_speed") }) else {
+            return;
+        };
+        let f: unsafe extern "system" fn(f32) = unsafe { core::mem::transmute(f) };
+        // SAFETY: the overlay's own signature.
+        unsafe { f(kmh) }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

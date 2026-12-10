@@ -153,6 +153,8 @@ opts! {
     // World (appended to the World page).
     Traffic, PedDensity, Parked, NoCops, NoTrains, NoBoats, Flee, SubNearby, ExplosionType, ExplosionAhead,
     AntiGravity, Meteors, StopFires, AutoMissions, AllMissions,
+    // Nouveautés.
+    Gang, Panic, WaterDrive, Speedometer,
     // Nearby.
     KillPeds, FreezePeds, UnfreezePeds, FreezeVehs, UnfreezeVehs, ExplodeVehs, RepairVehs, LaunchVehs, LaunchPeds,
     Riot, Surrender, ArmPeds, DisarmPeds,
@@ -632,6 +634,10 @@ pub fn def(o: O) -> Def {
         AntiGravity => d("Trafic anti-gravité", "Les véhicules autour flottent.", t, &[SET_VEHICLE_GRAVITY]),
         AutoMissions => d("Passer les cinématiques automatiquement", "Chaque cinématique est passée dès qu'elle commence. Pour une mission : Passer la mission.", t, &[]),
         AllMissions => d("Faire toutes les missions (en boucle)", "Te téléporte à chaque mission de la carte, la réussit, puis passe à la suivante, jusqu'à ce que tu coupes.", t, &[]),
+        Gang => d("Mon gang", "Trois hommes armés te suivent, montent dans ta voiture et se battent avec toi.", t, &[]),
+        Panic => d("Bouton panique", "Plus de recherche, vie au maximum, voiture réparée et retour à la planque. Touche F3.", a, &[]),
+        WaterDrive => d("Rouler sur l'eau", "Ta voiture flotte et avance sur la mer : accélère pour avancer, gauche/droite pour tourner.", t, &[]),
+        Speedometer => d("Compteur de vitesse", "Un compteur en bas de l'écran quand tu conduis.", t, &[]),
         Meteors => d("Mode pluie de météores", "Des explosions tombent au hasard autour de toi.", t, &[]),
         StopFires => d("Éteindre les feux proches", "Tous les feux à 60 m.", a, &[]),
         KillPeds => d("Tuer les PNJ proches", "Dans un rayon de 50 m.", a, &[]),
@@ -817,6 +823,7 @@ pub const P_GYM: u32 = 135;
 pub const P_ATTACH: u32 = 136;
 pub const P_THEME: u32 = 137;
 pub const P_CHAOS: u32 = 138;
+pub const P_NEW: u32 = 139;
 
 use O::*;
 
@@ -900,6 +907,7 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
         ]),
         crate::extras::MONEY => ("Argent", &[MoneyRain, Cash1k, Cash10k, Cash100k, Cash1m]),
         P_MISC => ("Divers", &[SubCamera, SubFilters, SubHud, SubVisuals, SubRadio, SubChaos, SubMacros, Inspect, Look, LogPosition, CopyModel, CopyLastVehicle, CopyLastProp, CopyPos, CopyWorn]),
+        P_NEW => ("Nouveautés", &[Gang, Panic, WaterDrive, Speedometer]),
         P_CHAOS => ("Chaos et arc-en-ciel", &[ClearSpawned, IgniteNearby, ChaosMode, ChaosSeconds, ChaosEvent, ChaosVehicle, RainbowPaint, RainbowTraffic, RainbowPeds]),
         P_CAMERA => ("Caméra", &[FirstPerson, FreeCam, FreeCamSpeed, FreeCamFov, CamRoll, ShakeAmp, StopShake, NoShake, DollyAdd, DollyPlay, DollyStop, DollyClear, DollyLoop, DollySeconds, DollyStatus]),
         P_FILTERS => ("Filtres d'écran", &[Filter, FilterStrength, NightVision, ClearFx]),
@@ -1454,6 +1462,9 @@ fn release(g: &Game<'_>, o: O) {
         | O::Flee | O::AutoMissions | O::AllMissions | O::Meteors | O::Riot | O::NoShake | O::SpawnInside | O::SpawnInvincible | O::DeletePrevious | O::SubSaved => {}
         O::MoneyRain => money_rain_stop(g),
         O::AllMissions => all_missions_stop(),
+        O::Gang => gang_stop(g),
+        O::Speedometer => g.overlay_speed(-1.0),
+        O::WaterDrive => {}
         _ => crate::plus::release(g, o),
     }
 }
@@ -1474,6 +1485,11 @@ fn hold(g: &Game<'_>, o: O, frame: bool) {
     let me = me_h(g);
     if frame {
         match o {
+            O::WaterDrive => water_drive(g),
+            O::Speedometer => {
+                let kmh = my_vehicle(g).and_then(|v| v.entity().speed().ok()).map_or(-1.0, |ms| ms * 3.6);
+                g.overlay_speed(kmh);
+            }
             O::SuperRun => {
                 if let Some(m) = me {
                     e_f32(g, h::SET_PED_MOVE_RATE_OVERRIDE, m, 1.15);
@@ -1734,6 +1750,7 @@ fn hold(g: &Game<'_>, o: O, frame: bool) {
         O::MoneyRain => money_rain(g),
         O::AutoMissions => auto_missions(g),
         O::AllMissions => all_missions(g),
+        O::Gang => gang(g),
         O::Meteors => {
             let now = g.now_ms();
             if now.saturating_sub(EVENT_AT.load(Relaxed)) >= 1500 {
@@ -2536,6 +2553,7 @@ pub fn act(g: &Game<'_>, o: O) -> Result<()> {
             }
             say(g, label(o).as_str());
         }
+        O::Panic => panic_button(g)?,
         O::Cash1k | O::Cash10k | O::Cash100k | O::Cash1m => {
             let amount = match o {
                 O::Cash1k => 1_000,
@@ -2619,6 +2637,15 @@ fn spawn_role(g: &Game<'_>, model: Model, role: i32) {
         let me = g.player()?;
         let at = me.ahead(3.0)?;
         let ped = g.spawn_ped(model, at, me.heading()? + core::f32::consts::PI)?;
+        // A fresh ped can come without clothes or body (only its weapon shows): dress it from
+        // its model's outfits a moment later.
+        let made = ped.entity().handle()?;
+        g.after(300, move |g| {
+            if g.ped_from_handle(made).is_some() {
+                crate::raw::apply_outfit(g, made, 0, false);
+            }
+            Ok(())
+        });
         match role {
             1 => {
                 make_defender(g, &ped)?;
@@ -3109,4 +3136,169 @@ fn in_vehicle(g: &Game<'_>) -> bool {
     let Ok(p) = g.player() else { return false };
     let seated = matches!(p.vehicle(), Ok(Some(_)));
     seated
+}
+
+/// How many men the gang has.
+const GANG_SIZE: usize = 3;
+static GANG_AT: AtomicU64 = AtomicU64::new(0);
+static GANG_SEATED: AtomicBool = AtomicBool::new(false);
+
+/// While "Mon gang" is on: keep three armed men, put them in the player's vehicle when he
+/// drives, and have them follow on foot (and fight) otherwise.
+fn gang(g: &Game<'_>) {
+    let now = g.now_ms();
+    if now.saturating_sub(GANG_AT.load(Relaxed)) < 1_500 {
+        return;
+    }
+    GANG_AT.store(now, Relaxed);
+    DEFENDERS.0.borrow_mut().retain(|&x| g.ped_from_handle(x).is_some());
+    if DEFENDERS.0.borrow().len() < GANG_SIZE {
+        // One at a time: the game needs a moment between two spawns.
+        let humans: Vec<_> = PED_NAMES.iter().filter(|(n, _)| !n.starts_with("a_c_")).collect();
+        let nearby = g.nearby_peds(60.0).ok().and_then(|l| {
+            let me = g.player().ok()?;
+            l.iter().find(|p| p.entity() != me.entity()).and_then(|p| p.model().ok())
+        });
+        let model = nearby.unwrap_or_else(|| Model::from_hash(humans[rand(g, humans.len() as u32) as usize].1));
+        spawn_role(g, model, 1);
+        return;
+    }
+    let Ok(me) = g.player() else { return };
+    let list = DEFENDERS.0.borrow().clone();
+    // Left behind on foot (a teleport): bring them back.
+    if let (Ok(None), Ok(at), Ok(behind)) = (me.vehicle(), me.position(), me.ahead(-2.5)) {
+        for &d in &list {
+            let Some(p) = g.ped_from_handle(d) else { continue };
+            if p.position().is_ok_and(|x| (x - at).length() > 60.0) {
+                let _ = p.teleport(behind);
+            }
+        }
+    }
+    match me.vehicle() {
+        Ok(Some(car)) => {
+            if !GANG_SEATED.swap(true, Relaxed) {
+                if let Some(id) = SQUAD.0.borrow_mut().take() {
+                    g.cancel(id);
+                }
+                say(g, "Ton gang monte avec toi");
+            }
+            // One man per passenger seat the vehicle really has (asking for a seat it lacks
+            // crashes the game); the others wait and are brought back later.
+            let seats = car.passenger_seats().unwrap_or(0).min(GANG_SIZE as u32) as u8;
+            let mut next = 0;
+            for &d in &list {
+                let Some(p) = g.ped_from_handle(d) else { continue };
+                if !matches!(p.vehicle(), Ok(None)) {
+                    continue;
+                }
+                while next < seats && !car.is_seat_free(Seat::Passenger(next)).unwrap_or(false) {
+                    next += 1;
+                }
+                if next >= seats {
+                    break;
+                }
+                // Straight onto the seat: walking in, they open the driver's door and
+                // pull the player out.
+                let _ = p.put_in_vehicle(&car, Seat::Passenger(next));
+                next += 1;
+            }
+        }
+        _ => {
+            if GANG_SEATED.swap(false, Relaxed) {
+                for &d in &list {
+                    let Some(p) = g.ped_from_handle(d) else { continue };
+                    let car = p.vehicle();
+                    if let Ok(Some(v)) = car {
+                        let _ = p.leave_vehicle(&v);
+                    }
+                }
+                let _ = restart_squad(g);
+            }
+        }
+    }
+}
+
+fn gang_stop(g: &Game<'_>) {
+    GANG_SEATED.store(false, Relaxed);
+    let _ = act(g, O::DismissDefenders);
+}
+
+/// Where the safehouse was last seen (x, y, z as bits; zero: never).
+static HOME: [AtomicU32; 3] = [AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0)];
+
+/// The panic button: out of trouble in one press.
+fn panic_button(g: &Game<'_>) -> Result<()> {
+    let me = g.player()?;
+    let _ = me.set_wanted_level(0);
+    let _ = me.heal();
+    if let Some(car) = my_vehicle(g) {
+        let _ = car.repair();
+    }
+    let safe = BlipType::named("BLIP_STYLE_SAFEHOUSE");
+    let home = g
+        .all_blips()
+        .into_iter()
+        .filter(|(_, i)| i.kind == safe)
+        .filter_map(|(_, i)| i.position)
+        .find(|p| p.x.abs() < 20000.0 && p.y.abs() < 20000.0);
+    // Inside the safehouse its marker leaves the map: use where it was last seen.
+    if let Some(p) = home {
+        for (slot, v) in HOME.iter().zip([p.x, p.y, p.z]) {
+            slot.store(v.to_bits(), Relaxed);
+        }
+    }
+    let [x, y, z] = [0, 1, 2].map(|i| f32::from_bits(HOME[i].load(Relaxed)));
+    let home = home.or_else(|| (x != 0.0 || y != 0.0).then(|| Vec3::new(x, y, z)));
+    match home {
+        Some(p) => {
+            go(g, p + Vec3::new(0.0, 0.0, 1.0))?;
+            say(g, "Tu es à la planque, sain et sauf");
+        }
+        None => say(g, "Recherche effacée et vie rendue (pas de planque sur la carte)"),
+    }
+    Ok(())
+}
+
+/// While "Rouler sur l'eau" is on: a vehicle over water is held at the surface and driven by
+/// hand (the wheels get no grip there).
+fn water_drive(g: &Game<'_>) {
+    let Some(car) = my_vehicle(g) else { return };
+    let e = car.entity();
+    let Ok(pos) = e.position() else { return };
+    let Ok(Some(water)) = g.water_height(pos) else { return };
+    // Well above the water (a bridge): leave the vehicle alone.
+    if pos.z > water + 1.6 {
+        return;
+    }
+    let Ok(vel) = e.velocity() else { return };
+    let (Ok(heading), Ok(handle)) = (e.heading(), e.handle()) else { return };
+    // The way the nose points, seen from above: taken from the right side, which stays
+    // level even when the car is tipped.
+    let Ok([right, _, _]) = e.basis() else { return };
+    let flat = Vec3::new(-right.y, right.x, 0.0);
+    let flat = flat * (1.0 / flat.length().max(0.01));
+    let along = vel.x * flat.x + vel.y * flat.y;
+    let gas = controls::value(g, controls::VEH_ACCELERATE);
+    let brake = controls::value(g, Control::named("INPUT_VEH_BRAKE"));
+    let speed = if gas > 0.1 {
+        (along + 0.6 * gas).min(30.0)
+    } else if brake > 0.1 {
+        (along - 0.8 * brake).max(-8.0)
+    } else {
+        along * 0.985
+    };
+    let steer = controls::value(g, Control::named("INPUT_VEH_MOVE_LR"));
+    let turn = if steer.abs() > 0.1 && speed.abs() > 0.5 { -steer * 0.025 * speed.signum() } else { 0.0 };
+    // Held level (left to the water the car stands on its nose). Turning it stops it, so
+    // this comes before the speed is set, and only when there is something to correct.
+    let tipped = e.basis().is_ok_and(|[_, _, up]| up.z < 0.97);
+    if tipped || turn != 0.0 {
+        crate::extras::set_rotation(g, handle, Vec3::new(0.0, 0.0, (heading + turn).to_degrees()));
+    }
+    // Already under (it was switched on late): straight back to the surface.
+    if pos.z < water - 0.8 {
+        let _ = car.set_position(Vec3::new(pos.x, pos.y, water + 0.7));
+    }
+    let lift = ((water + 0.7 - pos.z) * 5.0).clamp(-3.0, 6.0);
+    let _ = e.set_velocity(flat * speed + Vec3::new(0.0, 0.0, lift));
 }

@@ -66,11 +66,43 @@ pub unsafe extern "system" fn yasmani_overlay_frame(data: *const u8, len: usize)
     DRAWING.load(Ordering::Relaxed) as u32
 }
 
+/// Messages shown at the top right: the text and when it arrived.
+static TOASTS: Mutex<Vec<(String, std::time::Instant)>> = Mutex::new(Vec::new());
+const TOAST_SECONDS: f32 = 4.0;
+/// The speed the trainer last sent (km/h, bits of an f32) and when; negative: no speedometer.
+static SPEED: Mutex<Option<(f32, std::time::Instant)>> = Mutex::new(None);
+
+/// Shows `data` (UTF-8) as a notification. Returns 1 while this overlay is drawing.
+///
+/// # Safety
+/// `data` must point to `len` readable bytes.
+#[no_mangle]
+pub unsafe extern "system" fn yasmani_overlay_toast(data: *const u8, len: usize) -> u32 {
+    if !DRAWING.load(Ordering::Relaxed) || data.is_null() {
+        return 0;
+    }
+    if let Ok(text) = std::str::from_utf8(std::slice::from_raw_parts(data, len)) {
+        let mut t = TOASTS.lock().unwrap_or_else(|e| e.into_inner());
+        t.push((text.to_owned(), std::time::Instant::now()));
+        let extra = t.len().saturating_sub(5);
+        t.drain(..extra);
+    }
+    1
+}
+
+/// The speed of the player's vehicle in km/h, sent every frame; negative hides the speedometer.
+#[no_mangle]
+pub extern "system" fn yasmani_overlay_speed(kmh: f32) {
+    *SPEED.lock().unwrap_or_else(|e| e.into_inner()) =
+        (kmh >= 0.0 && kmh.is_finite()).then(|| (kmh, std::time::Instant::now()));
+}
+
 struct Fonts {
     title: FontId,
     row: FontId,
     bold: FontId,
     small: FontId,
+    huge: FontId,
 }
 
 // SAFETY: font ids are only made and used on the thread that renders; they never move.
@@ -296,6 +328,93 @@ impl Overlay {
         self.draw_hints(ui, &dl, fonts, s);
     }
 
+    /// Notifications at the top right: they slide in, stay a few seconds and fade out.
+    fn draw_toasts(&self, ui: &Ui, fonts: &Fonts) {
+        let now = std::time::Instant::now();
+        let list = {
+            let mut t = TOASTS.lock().unwrap_or_else(|e| e.into_inner());
+            t.retain(|(_, at)| now.duration_since(*at).as_secs_f32() < TOAST_SECONDS);
+            t.clone()
+        };
+        if list.is_empty() {
+            return;
+        }
+        let dl = ui.get_foreground_draw_list();
+        let s = (ui.io().display_size[1] / 1080.0).max(0.6);
+        let w = 340.0 * s;
+        let mut y = 150.0 * s;
+        let _t = ui.push_font(fonts.row);
+        let line = ui.calc_text_size("Ag")[1];
+        for (text, at) in list {
+            let age = now.duration_since(at).as_secs_f32();
+            let slide = (age / 0.25).min(1.0);
+            let slide = 1.0 - (1.0 - slide) * (1.0 - slide);
+            let alpha = ((TOAST_SECONDS - age) / 0.5).min(1.0).max(0.0);
+            let lines = wrap(ui, &text, w - 40.0 * s);
+            let h = line * lines.len() as f32 + 22.0 * s;
+            let x = ui.io().display_size[0] - (w + 50.0 * s) * slide + (1.0 - slide) * 20.0 * s;
+            dl.add_rect([x, y], [x + w, y + h], rgba(0x0D, 0x18, 0x24, 0.94 * alpha))
+                .filled(true)
+                .rounding(10.0 * s)
+                .build();
+            dl.add_rect([x, y + 6.0 * s], [x + 5.0 * s, y + h - 6.0 * s], rgba(0x2E, 0xE0, 0xE6, alpha))
+                .filled(true)
+                .rounding(3.0 * s)
+                .build();
+            for (i, l) in lines.iter().enumerate() {
+                dl.add_text([x + 20.0 * s, y + 11.0 * s + i as f32 * line], rgba(255, 255, 255, alpha), l);
+            }
+            // The time left.
+            let left = (1.0 - age / TOAST_SECONDS).max(0.0);
+            dl.add_rect([x + 12.0 * s, y + h - 4.0 * s], [x + 12.0 * s + (w - 24.0 * s) * left, y + h - 2.0 * s], rgba(0x2E, 0xE0, 0xE6, 0.7 * alpha))
+                .filled(true)
+                .build();
+            y += h + 8.0 * s;
+        }
+    }
+
+    /// A dial at the bottom centre with the speed in km/h.
+    fn draw_speed(&self, ui: &Ui, fonts: &Fonts) {
+        let speed = *SPEED.lock().unwrap_or_else(|e| e.into_inner());
+        // Not sent for half a second: out of the vehicle, or the option is off.
+        let Some((kmh, _)) = speed.filter(|(_, at)| at.elapsed().as_millis() < 500) else { return };
+        let dl = ui.get_foreground_draw_list();
+        let s = (ui.io().display_size[1] / 1080.0).max(0.6);
+        let [dw, dh] = ui.io().display_size;
+        let c = [dw / 2.0, dh - 125.0 * s];
+        let r = 92.0 * s;
+        dl.add_circle(c, r + 12.0 * s, rgba(0x0D, 0x18, 0x24, 0.82)).filled(true).num_segments(64).build();
+        const START: f32 = 135.0;
+        const SWEEP: f32 = 270.0;
+        const TOP: f32 = 320.0;
+        let point = |deg: f32, rr: f32| {
+            let a = deg.to_radians();
+            [c[0] + a.cos() * rr, c[1] + a.sin() * rr]
+        };
+        let steps = 54;
+        let lit = ((kmh / TOP).min(1.0) * steps as f32).round() as i32;
+        for i in 0..steps {
+            let a = START + SWEEP * i as f32 / steps as f32;
+            let colour = if i >= lit {
+                rgba(255, 255, 255, 0.12)
+            } else if i > steps * 4 / 5 {
+                rgb(0xF6, 0x5D, 0x8E)
+            } else {
+                CYAN
+            };
+            dl.add_line(point(a, r - 12.0 * s), point(a + 3.2, r), colour).thickness(4.0 * s).build();
+        }
+        let text = format!("{}", kmh.round() as i32);
+        {
+            let _t = ui.push_font(fonts.huge);
+            let size = ui.calc_text_size(&text);
+            dl.add_text([c[0] - size[0] / 2.0, c[1] - size[1] / 2.0 - 8.0 * s], WHITE, &text);
+        }
+        let _t = ui.push_font(fonts.small);
+        let size = ui.calc_text_size("KM/H");
+        dl.add_text([c[0] - size[0] / 2.0, c[1] + 30.0 * s], CYAN, "KM/H");
+    }
+
     /// Key hints at the bottom right.
     /// (The draw list is the caller's: imgui allows only one handle to it at a time.)
     fn draw_hints(&self, ui: &Ui, dl: &DrawListMut<'_>, fonts: &Fonts, s: f32) {
@@ -349,6 +468,7 @@ impl ImguiRenderLoop for Overlay {
             title: add(&bold, 30.0),
             bold: add(&bold, 17.0),
             small: add(&bold, 13.0),
+            huge: add(&bold, 52.0),
         });
     }
 
@@ -359,6 +479,9 @@ impl ImguiRenderLoop for Overlay {
         if let Some(frame) = frame.filter(|f| f.visible) {
             self.draw_menu(ui, fonts, &frame);
         }
+        // Each takes the foreground draw list in turn (imgui allows one handle at a time).
+        self.draw_speed(ui, fonts);
+        self.draw_toasts(ui, fonts);
     }
 }
 

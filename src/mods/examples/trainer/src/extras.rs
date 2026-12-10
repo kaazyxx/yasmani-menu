@@ -72,7 +72,9 @@ pub fn call(g: &Game<'_>, hash: u64, a: &Args, slots: u32) -> Option<Results> {
 /// Logs and shows `msg`.
 pub fn say(g: &Game<'_>, msg: &str) {
     yasmani::log!("{msg}");
-    let _ = g.notify(msg);
+    if !g.overlay_toast(msg) {
+        let _ = g.notify(msg);
+    }
 }
 
 pub fn freeze(g: &Game<'_>, h: ScriptHandle, on: bool) -> bool {
