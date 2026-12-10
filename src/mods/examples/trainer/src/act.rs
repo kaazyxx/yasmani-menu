@@ -568,6 +568,16 @@ pub fn prop_above_crosshair(g: &Game<'_>) -> Result<()> {
     Ok(())
 }
 
+/// `(entity, f32, i32, i32)`.
+pub const START_ENTITY_FIRE: u64 = 0x5BB2_97DD_3B23_8BE7;
+
+pub fn ignite(g: &Game<'_>, h: ScriptHandle) -> Result<()> {
+    let mut a = Args::new();
+    a.handle(h).f32(1.0).i32(0).i32(0);
+    call(g, START_ENTITY_FIRE, &a, 1).ok_or_else(unavailable)?;
+    Ok(())
+}
+
 pub fn wear(g: &Game<'_>, hash: u64, v: f32) -> Result<()> {
     let mut a = Args::new();
     a.handle(me(g)?).f32(v);

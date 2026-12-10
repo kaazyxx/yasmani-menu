@@ -58,9 +58,15 @@ pour la saisir ; elle suit ta visée ; **tire** pour la lancer, relâche la vis�
 **Maj** plus vite ; **5** objet suivant. À la manette : page « Objet sélectionné », une ligne par axe.
 
 Si le jeu n'a pas une des commandes utilisées, la ligne dit « indisponible » et rien n'est appelé.
-Les néons et la peinture RVB libre ne sont pas proposés : aucune commande ni adresse connue ne les
-pilote dans cette version. Thèmes, échelle et position du menu attendent une recompilation du film
-du menu (Haxe 4).
+Deuxième passe (10/12/2026) : les 2 063 options de Menyoo ont été revues une par une (`docs/parity/audit.tsv`,
+`MENYOO-PARITY.md`). Ajouts : niveau de la mer, gravité du monde, échelle du joueur, 1 414 lieux nommés,
+garde-robe pièce par pièce (vêtements, coiffures, maquillage, tatouages, variantes), corps (36 zones), démarches,
+cris, salle de sport, atelier (catégories et pièces du véhicule, peintures du jeu, néons proposés en articles,
+plaque, extras, fumée des pneus, traceurs), carburant, catégories de véhicules, véhicules sauvegardés,
+1 424 animations, attaches et scènes de l'éditeur, zombies et vagues, usure et armes spéciales en plus,
+thèmes / position / taille du menu et HUD (réticule, bandes, télémétrie, horloge), travelling, chaos et
+arc-en-ciel, presse-papiers, portails, scripts. Ce qui reste impossible (multijoueur, outils internes de
+Menyoo, néon et peinture en RVB libre, réglages de la vue 1re personne...) est listé avec son blocage exact.
 
 ## Mise à jour sans redémarrer le jeu
 
@@ -69,7 +75,7 @@ Le déchargement remet ce que le trainer avait changé (trafic, noclip, personna
 
 ## Compiler
 
-Il faut Rust (toolchain MSVC) et Haxe 4 uniquement si tu changes l'apparence du menu.
+Il faut Rust (toolchain MSVC) et Haxe 4 uniquement si tu changes le film du menu (`Menu.hx` ; les thèmes, la position et la taille se règlent sans recompiler, dans Paramètres › Thème du menu).
 
 ```
 cd src/mods/examples/trainer  &&  cargo +stable-x86_64-pc-windows-msvc build --release
@@ -112,6 +118,10 @@ handlers) ; idées et données reprises de projets libres compatibles avec la GP
 | [KillianG/gta6-mod-sdk](https://github.com/KillianG/gta6-mod-sdk), © 2026 KillianG | MIT | adresses des getters de soldes (`src/game/wallet.cpp`) |
 | modpapi/scripthook-vi (suite) | GPL-3.0 | ~120 natives de `more.rs` avec leurs cellules et le comportement vu en jeu (`samples/trainer/trainer.hpp`, `docs/TRAINER.md`) ; noms des 863 modèles de personnes et des 217 kits d'armes (`ped_models.tsv`, `loadouts.tsv` → `ped_names.rs`) |
 | [x225franc/Z-ROX-Mod-Menu](https://github.com/x225franc/Z-ROX-Mod-Menu) | GPL-3.0 | vue 1re personne par `0xF800DCFF50A3EC2B` |
+| chiev-vi (GPL-3.0, sur ScriptHook VI) | GPL-3.0 | adresses des fonctions du jeu de `raw.rs` (niveau de la mer, échelle, LOD, tenues, articles MetaPed, listes de pièces de véhicule, composant moteur, repère, sol, stats, mode vitesse max), elles-mêmes reprises de Menyoo DX12 v3.1.0 (MIT) ; résultats de ses tests en jeu ; couleur du ciel |
+| ACDevkit/Kerosene (suite) | MIT | ids et catégories du catalogue de vêtements (sans noms), 1 424 scénarios d'animation, catégories des véhicules, méthode des contrôles du corps (Modmee, GPL-3.0 ; recherche de **KLVS et Z-ROX**) |
+| [gtadb.org](https://map.gtadb.org) « GTA VI Landmarks Data » via Kerosene | CC BY 4.0 | positions des 1 414 lieux nommés (`places.rs`) |
+| letilav0/VISE (suite) | MIT | plaque d'immatriculation (données de plaque), carburant, traceurs, style de démarche |
 
 Les avis de licence MIT complets sont dans [`THIRD-PARTY-NOTICES.txt`](THIRD-PARTY-NOTICES.txt).
 De Menyoo DX12 ne sont repris que les libellés et leur traduction française (packs de langue `config/languages`, © joeplenty, licence MIT) ; aucun code ni fichier binaire.

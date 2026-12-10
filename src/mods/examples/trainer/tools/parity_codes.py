@@ -6,6 +6,7 @@ CH = 'chiev-vi (GPL-3.0) / Menyoo DX12 v3.1.0 (MIT), relu par désassemblage'
 SH = 'scripthook-vi (GPL-3.0)'
 KE = 'Kerosene (MIT)'
 YA = 'Yasmani / Z-ROX (GPL-3.0)'
+KG = 'KillianG gta6-mod-sdk (MIT)'
 GT = 'gtadb.org (CC BY 4.0) via Kerosene (MIT)'
 OWN = 'code Yasmani (passe 2)'
 CODES = {
@@ -213,4 +214,56 @@ CODES.update({
     'sounds1': (A1, 'Paramètres › Sons', 'Paramètres › Sons du menu', 'play_frontend 0xC39B8368', YA),
     'soundtest': (A2, 'Paramètres › Sons', 'Paramètres › Tester les sons du menu', 'play_frontend', YA),
     'wav': ('impossible : Yasmani ne joue que les sons frontaux du jeu (play_frontend) ; il n’a pas de sortie audio pour des fichiers WAV et la table n’a pas de volume des sons frontaux', 'Paramètres › Sons', '—', '—', YA),
+})
+CODES.update({
+    # ---- batch 6: misc, money, time, world, player, teleport, scripts
+    'chaos': (A2, 'Divers', 'Options diverses › Chaos et arc-en-ciel › Mode chaos (intervalle 5..120 s), événement au hasard, véhicule surprise', 'événements Yasmani (explosion, propulsion, météo, bagarre, ralenti, assaillants, véhicule, heure)', OWN),
+    'rainbow': (A2, 'Divers', 'Options diverses › Chaos et arc-en-ciel › Véhicule arc-en-ciel / Trafic arc-en-ciel / Tenues au hasard autour', 'Vehicle::set_tint (teinte RVB) + raw::apply_outfit', OWN),
+    'copy': (A2, 'Divers', 'Options diverses › Copier le hash de mon modèle / du dernier véhicule / de l’objet sélectionné / ma position / mes pièces (presse-papiers Windows)', 'OpenClipboard / SetClipboardData (user32) trouvés à l’exécution', OWN),
+    'portal': (A2, 'Téléportation et repères', 'Téléportation › Portails A / B, effacer', 'position du moteur', OWN),
+    'tpx': (A2, 'Téléportation et repères', 'Téléportation › Lieu le plus proche, Repère en X Y, À gauche / à droite, Objet sélectionné, Caméra libre, Pleine mer', 'CEntity::SetPosition + setter de repère', OWN),
+    'geofence': (A2, 'Téléportation et repères', 'Téléportation › Alerte de zone (rayon 50..2000 m)', 'position', OWN),
+    'randtime': (A2, 'Heure', 'Options d’heure › Heure au hasard', 'set_clock', YA),
+    'macros': (A2, 'Scripts et plugins', 'Options diverses › Scripts et macros (étapes : option du menu par son nom, « attendre ms », « tp x y z », « dire texte » ; lancer, arrêter ; gardés dans le fichier de réglages, pas en .ms)', 'exécuteur Yasmani', OWN),
+    'plugins': (D, 'Scripts et plugins', 'Les plugins de Yasmani sont ses mods (chargés par Yasmani.exe, rechargement à chaud : Décharger Yasmani puis relancer)', 'runtime Yasmani', YA),
+    'ignite': (A2, 'Divers', 'S’enflammer / Enflammer le moteur / Enflammer les PNJ proches', 'START_ENTITY_FIRE 0x5BB297DD3B238BE7', SH),
+    'freezeveh': (A2, 'Véhicule', 'Options de véhicules › Figer le véhicule', 'FREEZE_ENTITY_POSITION', SH),
+    'engineon': (A2, 'Véhicule', 'Options de véhicules › Garder le moteur allumé en sortant', 'Vehicle::set_engine_on', YA),
+    'clearspawned': (A2, 'Divers', 'Chaos et arc-en-ciel › Effacer tout ce que le menu a créé', 'Entity::delete', YA),
+    'breathefire': (A2, 'Joueur › Super-pouvoirs', 'Super-pouvoirs › Cracher du feu (maintenir F)', 'ADD_EXPLOSION (flamme dirigée, tag 9)', OWN),
+    'money1': (A1, 'Argent et banque', 'Argent et banque (soldes portefeuille / banque / planque / total en lecture, ajouter de l’argent liquide)', 'getters 0x00B7C910 / 990 / 9E0 / A30 + give_cash', KG),
+    'moneyD': (D, 'Argent et banque', 'Argent et banque (soldes en lecture)', 'getters 0x00B7C910 / 990 / 9E0 / A30', KG),
+    'moneyset': (NF + 'retirer / fixer un solde, déposer en banque ou en planque, plafonds : l’écriture des « buckets » de Kerosene (wallet.cpp, MIT) n’est pas portée dans cette passe ; seul l’ajout d’argent liquide est branché', 'Argent et banque', '—', 'buckets 0x96F2DE61 / 0x545AA73A / 0xA1768710', KE),
+    'relation': (D, 'Joueur', 'Options du joueur › Profil criminel / Statut de relation (lire, régler)', 'set_relationship_level / set_criminal_status', YA),
+    'tp1': (A1, 'Téléportation et repères', 'Téléportation (repère, auto, coordonnées, pas, avancer / monter / descendre, lieux sauvegardés, chutes libres)', 'teleport / waypoint / CEntity::SetPosition', YA),
+    'time1': (A1, 'Heure', 'Options d’heure (heures fixes, heure / minute, pause, synchro PC, vitesse du jour, vitesse du jeu, ralenti, monde figé)', 'set_clock, set_minute_length, SET_TIME_SCALE', YA),
+    'weather1': (A1, 'Météo', 'Options météo (tous les types du jeu, naturelle, aléatoire, cycle, pluie, neige, éclairs)', 'set_weather, SET_RANDOM_WEATHER_TYPE', SH),
+    'world1': (A1, 'Monde et population', 'Monde et population (densités, police / trains / bateaux, fuite, émeute, météores, explosions, PNJ et véhicules proches)', 'natives scripthook-vi (voir more.rs)', SH),
+    'worldD': (D, 'Monde', 'Monde et population › Nettoyer la zone / Sans PNJ', 'clear_area', YA),
+    'missions': (D, 'Monde › Missions', 'Monde et population › Passer la mission / la cinématique / le checkpoint', 'skip_mission, skip_cutscene', YA),
+    'player1': (A1, 'Joueur', 'Options du joueur (santé, invisibilité, opacité, ignoré, souffle, capacité spéciale, chute, actions)', 'natives scripthook-vi (voir more.rs)', SH),
+    'playerD': (D, 'Joueur', 'Options du joueur (invincibilité, endurance, sans ragdoll, soigner)', 'layout Yasmani', YA),
+    'proofs': (A1, 'Joueur › Immunités', 'Options du joueur › Immunités aux dégâts', 'Ped::set_proof', YA),
+    'wanted': (A1, 'Joueur › Recherche', 'Options du joueur › Recherche et police (jamais recherché, effacer, niveau, maximum, ignoré)', 'never_wanted, set_wanted_level, SET_MAX_WANTED_LEVEL', SH),
+    'actions': (A1, 'Joueur › Actions', 'Options du joueur › Actions (nettoyer, mains en l’air, couvert, débloquer)', 'CLEAR_PED_*, TASK_HANDS_UP, TASK_COWER', SH),
+    'super1': (A1, 'Joueur › Super-pouvoirs', 'Options du joueur › Super-pouvoirs (super saut, super course, champ de force, skyfall, frappe au sol)', 'position du moteur, SET_PED_MOVE_RATE_OVERRIDE, APPLY_FORCE', SH),
+    'superD': (D, 'Joueur › Super-pouvoirs', 'Options du joueur › No-clip', 'CEntity::SetPosition', YA),
+    'ptfx': ('impossible : aucun catalogue de noms d’effets de particules (asset + effet) n’est publié pour GTA VI et ces noms sont dans des archives RPF9 aux clés non disponibles ; l’API de particules de Yasmani attend ces noms', 'Joueur › Super-pouvoirs', '—', '—', '—'),
+    'mount': ('impossible : le jeu a un système de monture (REMOVE_PED_FROM_MOUNT 0x3AE77C56ACC848DE) mais aucune native pour monter (pas de TASK_MOUNT_ANIMAL / SET_PED_ONTO_MOUNT dans la table)', 'Divers', '—', '0x3AE77C56ACC848DE', SH),
+    'emp': ('impossible : aucune native d’éclairage urbain / coupure de courant (pas de SET_ARTIFICIAL_LIGHTS_STATE ni équivalent dans la table de 0x6AF783D4)', 'Divers', '—', '—', SH),
+    'rv': ('impossible : les intérieurs de camping-car sont des intérieurs chargés par les scripts du jeu ; aucune native d’entrée n’est publiée', 'Divers', '—', '—', SH),
+    'gamerules': ('impossible : règles internes du jeu (armes partout, rangement automatique, panique des passants, chapeau perdu, KO au corps à corps, PNJ protégés, invites du monde) : indicateurs de configuration PNJ / globals de scripts non publiés pour 0x6AF783D4', 'Divers', '—', '—', '—'),
+    'stats': ('impossible : un navigateur de stats demande leur liste de noms, non publiée pour VI (les stats se lisent par id : utilisées pour les niveaux de forme)', 'Divers', '—', '0x00CA3610 / 0x0332F990', CH),
+    'wind': ('impossible : SET_WIND_SPEED / SET_WIND_DIRECTION existent mais n’ont rien changé au test de chiev-vi (06/12)', 'Météo', '—', '0x23FB56602FF3D27D / 0xA0A82DD5D52BBF6E', 'chiev-vi (GPL-3.0)'),
+    'fog': (NF + 'brouillard de la carte (révéler / remettre) : chiev-vi l’a localisé (vi_map_fog.h) mais il n’est pas porté dans cette passe', 'Météo', '—', '—', 'chiev-vi (GPL-3.0)'),
+    'presets': (NF + 'préréglage de démarrage (sauver l’état de toutes les options et le remettre au lancement) : seuls le thème, les raccourcis, les favoris et quelques réglages sont gardés', 'Divers', '—', '—', '—'),
+    'news': (NF + 'bandeau d’actualités / gros titre factice de Menyoo', 'Divers', '—', '—', '—'),
+    'aimbot': (NF + 'visée verrouillée (la caméra pourrait être recadrée image par image avec _CUT_GAMEPLAY_CAM_TO_RELATIVE_HEADING_AND_PITCH, non essayé) ; le tir automatique sur la cible visée existe', 'Armes', '—', '—', '—'),
+    'chaosopt': (NF + 'options fines du chaos de Menyoo (animaux / bateaux / objets inclus, échange des voitures de police, trafic agressif, aspiration)', 'Divers', '—', '—', '—'),
+    'favwp': (NF + 'poser le repère sur un lieu sauvegardé / sauver le repère comme lieu (les lieux nommés, eux, posent le repère)', 'Téléportation et repères', '—', '—', '—'),
+    'clipapply': (NF + 'appliquer une tenue depuis le presse-papiers (les jeux de pièces sauvegardés font la même chose dans le menu)', 'Divers', '—', '—', '—'),
+    'selectedent': (NF + 'opacité / invincibilité de l’objet sélectionné dans l’éditeur', 'Éditeur d’objets', '—', '—', '—'),
+    'npchealth': (NF + 'santé / résistance des PNJ (SET_ENTITY_HEALTH existe ; réglage global non fait)', 'PNJ, escouade et IA', '—', '—', '—'),
+    'nocinecam': ('impossible : aucune native pour couper les caméras cinématiques au ralenti dans ce build', 'Heure', '—', '—', SH),
+    'screenshot': ('impossible : capture d’écran / d’image propre à l’overlay DX12 de Menyoo ; le trainer n’a pas accès au rendu', 'Paramètres / Outils', '—', '—', '—'),
 })

@@ -209,6 +209,40 @@ pub fn def(o: O) -> Def {
         SkyColour => d("Couleur du ciel (expérimental)", "Réécrit les teintes du ciel à chaque image.", t, &[]),
         SkyColourPick => d("Teinte du ciel", "", K::Val(names(3, crate::theme::PALETTE_NAMES)), &[]),
         TestSound => d("Tester les sons du menu", "Joue le son « valider » du jeu.", a, &[]),
+        SubChaos => d("Chaos et arc-en-ciel", "Événements au hasard, véhicules et trafic arc-en-ciel, tenues au hasard.", K::Sub(more::P_CHAOS), &[]),
+        RainbowPaint => d("Véhicule arc-en-ciel", "La teinte de ton véhicule change sans arrêt.", t, &[]),
+        RainbowTraffic => d("Trafic arc-en-ciel", "Les véhicules autour changent de teinte.", t, &[]),
+        RainbowPeds => d("Tenues au hasard autour (continu)", "", t, &[]),
+        ChaosMode => d("Mode chaos (événements chronométrés)", "Explosions, météo, bagarres, ralentis, véhicules surprises...", t, &[]),
+        ChaosSeconds => d("Intervalle du chaos", "", K::Val(spec(5, 120, 5, 20, Show::Int(" s"))), &[]),
+        ChaosEvent => d("Déclencher un événement au hasard", "", a, &[]),
+        ChaosVehicle => d("Véhicule surprise dans la rue", "", a, &[]),
+        CopyModel => d("Copier le hash de mon modèle", "Dans le presse-papiers Windows.", a, &[]),
+        CopyLastVehicle => d("Copier le hash du dernier véhicule créé", "", a, &[]),
+        CopyLastProp => d("Copier le hash de l'objet sélectionné (éditeur)", "", a, &[]),
+        CopyPos => d("Copier ma position", "x, y, z", a, &[]),
+        CopyWorn => d("Copier mes pièces portées", "Liste des articles (hash).", a, &[]),
+        PortalA => d("Poser le portail A ici", "Marcher sur un portail mène à l'autre.", a, &[]),
+        PortalB => d("Poser le portail B ici", "", a, &[]),
+        PortalClear => d("Effacer les portails", "", a, &[]),
+        TpToFreecam => d("Aller à la caméra libre", "Là où regarde la caméra.", a, &[]),
+        TpToSelected => d("Aller à l'objet sélectionné (éditeur)", "", a, &[]),
+        TpDeepOcean => d("Aller en pleine mer", "", a, &[]),
+        TpNearestPlace => d("Aller au lieu nommé le plus proche", "", a, &[]),
+        WaypointXY => d("Poser le repère en X, Y", "Tape « x, y ».", a, &[]),
+        TpLeft => d("À gauche", "Du pas de téléportation.", a, &[]),
+        TpRight => d("À droite", "", a, &[]),
+        GeoFence => d("Alerte de zone (géobarrière)", "Prévient quand tu t'éloignes de l'endroit où tu l'as activée.", t, &[]),
+        GeoFenceRadius => d("Rayon de la zone", "", K::Val(spec(50, 2000, 50, 300, Show::Int(" m"))), &[]),
+        RandomTime => d("Heure au hasard", "", a, &[]),
+        SubMacros => d("Scripts et macros", "Enchaîner des options du menu, des attentes, des téléportations.", K::Sub(crate::misc::P_MACROS), &[]),
+        IgniteSelf => d("S'enflammer (rafale de flammes)", "Ton personnage prend feu (avec l'immunité au feu, sans danger).", a, &[crate::act::START_ENTITY_FIRE]),
+        IgniteVehicle => d("Enflammer le moteur", "Le véhicule prend feu.", a, &[crate::act::START_ENTITY_FIRE]),
+        IgniteNearby => d("Enflammer les PNJ proches", "Les personnes à 15 m (sauf tes gardes du corps).", a, &[crate::act::START_ENTITY_FIRE]),
+        FreezeVeh => d("Figer le véhicule", "Le véhicule reste en place.", t, &[crate::extras::n::FREEZE_ENTITY_POSITION]),
+        KeepEngineOn => d("Garder le moteur allumé en sortant", "", t, &[]),
+        ClearSpawned => d("Effacer tout ce que le menu a créé", "Horde, assaillants, dernier véhicule.", a, &[]),
+        BreatheFire => d("Cracher du feu (maintenir F)", "Des flammes devant toi.", t, &[]),
         SubClasses => d("Véhicules par catégorie", "Les catégories du jeu : supercars, motos, bateaux, avions...", K::Sub(crate::lsc::P_CLASSES), &[]),
         SubSavedVeh => d("Véhicules sauvegardés", "Sauvegarde le véhicule actuel avec ses pièces ; refais-le apparaître.", K::Sub(crate::lsc::P_SAVED_VEH), &[]),
         _ => d("?", "", a, &[]),
@@ -297,6 +331,7 @@ static FX_ON: AtomicBool = AtomicBool::new(false);
 static VOICE_AT: AtomicU64 = AtomicU64::new(0);
 static TRACK_AT: AtomicU64 = AtomicU64::new(0);
 static BP_INSIDE: AtomicBool = AtomicBool::new(false);
+static ENGINE_CAR: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
 static TOWED: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
 const HORN: controls::Control = controls::Control::named("INPUT_VEH_HORN");
 static LOCKED_MODEL: AtomicU64 = AtomicU64::new(0);
@@ -362,6 +397,17 @@ pub fn switch(g: &Game<'_>, o: O, want: bool) -> Result<bool> {
         | O::ThemeAccentBar => {
             set_on(o, want);
             crate::theme::apply(g);
+            Ok(true)
+        }
+        O::GeoFence => {
+            crate::misc::set_fence(g, want)?;
+            set_on(o, want);
+            Ok(true)
+        }
+        O::FreezeVeh => {
+            let v = more::veh_h(g)?;
+            crate::extras::freeze(g, v, want);
+            set_on(o, want);
             Ok(true)
         }
         O::WaveArena => {
@@ -553,6 +599,96 @@ pub fn act(g: &Game<'_>, o: O) -> Result<()> {
             g.add_explosion(v.position()?, 7, 1.0, true, false, 1.0)?;
         }
         O::CarryNearest => crate::act::toggle_carry(g)?,
+        O::IgniteSelf => crate::act::ignite(g, me_h(g)?)?,
+        O::IgniteVehicle => crate::act::ignite(g, more::veh_h(g)?)?,
+        O::IgniteNearby => {
+            let me = g.player()?;
+            let guards = more::defenders();
+            let mut n = 0;
+            for p in g.nearby_peds(15.0)? {
+                let Ok(h) = p.entity().handle() else { continue };
+                if p.entity() != me.entity() && !guards.contains(&h) {
+                    n += crate::act::ignite(g, h).is_ok() as usize;
+                }
+            }
+            say(g, &format!("{n} en feu"));
+        }
+        O::ClearSpawned => {
+            let mut n = crate::act::clear_horde(g);
+            let h = yasmani::ScriptHandle([more::LAST_VEHICLE[0].load(Relaxed), more::LAST_VEHICLE[1].load(Relaxed)]);
+            if let Some(v) = g.vehicle_from_handle(h) {
+                if g.player()?.vehicle()?.map(|x| x.entity()) != Some(v.entity()) {
+                    n += v.entity().delete().is_ok() as usize;
+                }
+            }
+            let _ = more::act(g, O::DismissAttackers);
+            say(g, &format!("{n} entité(s) effacée(s)"));
+        }
+        O::ChaosEvent => {
+            let w = crate::misc::random_event(g)?;
+            say(g, w);
+        }
+        O::ChaosVehicle => {
+            let models = g.vehicle_models();
+            let me = g.player()?;
+            if !models.is_empty() {
+                let m = models[more::rand(g, models.len() as u32) as usize].model;
+                g.spawn_vehicle(m, me.ahead(15.0)?, me.heading()?)?;
+            }
+        }
+        O::CopyModel => crate::misc::copy_report(g, "Modèle", format!("0x{:016X}", g.player()?.model()?.hash())),
+        O::CopyLastVehicle => crate::misc::copy_report(g, "Dernier véhicule", format!("0x{:016X}", more::LAST_MODEL.load(Relaxed))),
+        O::CopyLastProp => {
+            let h = crate::spooner::selected().ok_or(Error::Refused("aucun objet sélectionné"))?;
+            crate::misc::copy_report(g, "Objet", format!("0x{:016X}", g.entity_from_handle(h)?.model()?.hash()));
+        }
+        O::CopyPos => {
+            let p = more::here(g)?;
+            crate::misc::copy_report(g, "Position", format!("{:.2}, {:.2}, {:.2}", p.x, p.y, p.z));
+        }
+        O::CopyWorn => {
+            let items = raw::worn_items(g, me_h(g)?).ok_or_else(unavailable)?;
+            let list: alloc::vec::Vec<String> = items.iter().map(|(k, _)| format!("{k:08X}")).collect();
+            crate::misc::copy_report(g, "Pièces", list.join(","));
+        }
+        O::PortalA => crate::misc::drop_portal(g, 0)?,
+        O::PortalB => crate::misc::drop_portal(g, 1)?,
+        O::PortalClear => crate::misc::clear_portals(g),
+        O::TpToFreecam => {
+            let v = g.rendered_camera();
+            more::go(g, v.position)?;
+        }
+        O::TpToSelected => {
+            let h = crate::spooner::selected().ok_or(Error::Refused("aucun objet sélectionné"))?;
+            let p = g.entity_from_handle(h)?.position()?;
+            more::go(g, p + Vec3::new(1.5, 0.0, 0.5))?;
+        }
+        O::TpDeepOcean => more::go(g, Vec3::new(-9500.0, -4000.0, 5.0))?,
+        O::TpNearestPlace => crate::misc::nearest_place(g)?,
+        O::WaypointXY => {
+            g.ask_text("Repère : x, y", "", |g, text| {
+                let Some(t) = text else { return Ok(()) };
+                let f: alloc::vec::Vec<f32> = t.split(|c: char| c == ',' || c.is_whitespace()).filter_map(|s| s.parse().ok()).collect();
+                if f.len() >= 2 {
+                    let ok = raw::set_waypoint(f[0], f[1], 0.0) || g.set_waypoint(Vec3::new(f[0], f[1], 0.0)).is_ok();
+                    say(g, if ok { "Repère posé" } else { UNAVAILABLE });
+                }
+                Ok(())
+            })?;
+        }
+        O::TpLeft | O::TpRight => {
+            let me = g.player()?;
+            let (p, ahead) = (me.position()?, me.ahead(1.0)?);
+            let f = ahead - p;
+            let side = Vec3::new(f.y, -f.x, 0.0) * val(O::Step) as f32;
+            more::go(g, if o == O::TpRight { p + side } else { p - side })?;
+        }
+        O::RandomTime => {
+            let h = more::rand(g, 24);
+            let m = more::rand(g, 60);
+            g.set_clock(h, m)?;
+            say(g, &format!("{h:02}:{m:02}"));
+        }
         O::MenuTitle => {
             g.ask_text("Titre du menu", "YASMANI", |g, text| {
                 if let Some(t) = text {
@@ -756,6 +892,26 @@ pub fn hold(g: &Game<'_>, o: O, frame: bool) {
         O::ZeroGFloat => zero_g(g),
         O::Drunk => drunk(g),
         O::DriveOnWater => drive_on_water(g),
+        O::BreatheFire => {
+            if controls::key_down(g, yasmani::Key::F) && g.now_ms().saturating_sub(VOICE_AT.load(Relaxed)) > 250 {
+                if let Ok(me) = g.player() {
+                    if let Ok(at) = me.ahead(3.0) {
+                        let _ = g.add_explosion(at + Vec3::new(0.0, 0.0, 0.6), 9, 0.3, true, true, 0.0);
+                    }
+                }
+            }
+        }
+        O::KeepEngineOn => {
+            if let Some(v) = g.vehicle_from_handle(yasmani::ScriptHandle([ENGINE_CAR[0].load(Relaxed), ENGINE_CAR[1].load(Relaxed)])) {
+                if more::my_vehicle(g).is_none() {
+                    let _ = v.set_engine_on(true, true, false);
+                }
+            }
+            if let Ok(h) = more::veh_h(g) {
+                ENGINE_CAR[0].store(h.0[0], Relaxed);
+                ENGINE_CAR[1].store(h.0[1], Relaxed);
+            }
+        }
         O::AutoFlip => {
             if let Some(v) = more::my_vehicle(g) {
                 if v.entity().basis().is_ok_and(|b| b[2].z < -0.2) && v.speed().unwrap_or(9.0) < 2.0 {

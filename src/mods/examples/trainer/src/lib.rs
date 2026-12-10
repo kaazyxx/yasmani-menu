@@ -53,6 +53,7 @@ mod ped_names;
 mod lists;
 mod looks;
 mod lsc;
+mod misc;
 mod lsc_names;
 mod places;
 mod plus;

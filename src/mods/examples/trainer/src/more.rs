@@ -201,6 +201,11 @@ opts! {
     ShowDescription, ShowFooter, ShowCounter, ShowLogo, BannerGradient, CenterOptions, BoldOptions, ThemeAccentBar, MenuTitle,
     MenuSnap, ThemeSave, SubThemes, ThemeReset, Crosshair, CrossColour, Letterbox, LetterboxSize, TelemetryBar, AnalogClock,
     CamRoll, DollyAdd, DollyPlay, DollyStop, DollyClear, DollyLoop, DollySeconds, DollyStatus, SkyColour, SkyColourPick, TestSound,
+    // Chaos, clipboard, teleport extras, macros.
+    SubChaos, RainbowPaint, RainbowTraffic, RainbowPeds, ChaosMode, ChaosSeconds, ChaosEvent, ChaosVehicle, CopyModel, CopyLastVehicle,
+    CopyLastProp, CopyPos, CopyWorn, PortalA, PortalB, PortalClear, TpToFreecam, TpToSelected, TpDeepOcean, TpNearestPlace, WaypointXY,
+    TpLeft, TpRight, GeoFence, GeoFenceRadius, RandomTime, SubMacros, IgniteSelf, IgniteVehicle, IgniteNearby, FreezeVeh,
+    KeepEngineOn, ClearSpawned, BreatheFire,
 }
 
 const N: usize = ALL.len();
@@ -807,6 +812,7 @@ pub const P_VOICE: u32 = 134;
 pub const P_GYM: u32 = 135;
 pub const P_ATTACH: u32 = 136;
 pub const P_THEME: u32 = 137;
+pub const P_CHAOS: u32 = 138;
 
 use O::*;
 
@@ -822,7 +828,7 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
         P_PROOFS => ("Immunités aux dégâts", &[AllProofs, ProofMelee, ProofVehicle, ProofElectric, ProofDrowning]),
         P_SUPER => ("Super-pouvoirs et échelle", &[
             SuperJump, SuperRun, MoveRate, Noclip, Telekinesis, ForceField, Skyfall, GroundSlam, PlayerScale, ScaleBurst,
-            BirdFlight, Grapple, SuperPunch, PlayerLowGravity, ZeroGFloat, Drunk, DrunkWarp, WobblyVision,
+            BirdFlight, Grapple, SuperPunch, PlayerLowGravity, ZeroGFloat, Drunk, DrunkWarp, WobblyVision, BreatheFire, IgniteSelf,
         ]),
         P_ACTIONS => ("Actions du joueur", &[Clean, HandsUp, Cower, StopTasks, Hop, ExtinguishMe, Suicide]),
         P_LOOK => ("Apparence et garde-robe", &[
@@ -838,6 +844,7 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
             HornBoost, Claim, SubLsc, RandomPreset, Tint, EnterNearest, ExtinguishVeh, ExplodeVeh, DeleteVeh, VehGravity,
             VehGravityReset, Siren, LightMult, InfiniteFuel, Refuel, FuelBurn, FuelShow, RandomPaint, VehWet, AutoTracker,
             DriveOnWater, VehGlide, VehFly, VehWeapons, PaintGun, AutoFlip, BulletproofInside, VehDirt, ExplodeLookedAt, TowAimed,
+            FreezeVeh, KeepEngineOn, IgniteVehicle,
             TowRelease,
         ]),
         P_DOORS => ("Portières", &[DoorsOpen, DoorsShut, DoorsBreak, Door0, Door1, Door2, Door3, Door4, Door5]),
@@ -858,11 +865,12 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
         P_TELEPORT => ("Téléportation et repères", &[
             TpWaypoint, ClearWaypoint, Waypoint120, Waypoint500, AutoTpWaypoint, SubSaved, SaveHere, TpCoords, ShowCoords, Step,
             TpForward, TpUp, TpDown, Sky180, Sky500, Sky800, Sky1200, PeakJump, TpNearestVeh, TpLastVeh, TpSecond, BringSecond,
-            SubPlaces, PlaceWaypoint,
+            SubPlaces, PlaceWaypoint, TpNearestPlace, WaypointXY, TpLeft, TpRight, TpToSelected, TpToFreecam, TpDeepOcean, PortalA, PortalB,
+            PortalClear, GeoFence, GeoFenceRadius,
         ]),
         P_TIME => ("Heure", &[
             Dawn, Morning, Noon, Afternoon, Dusk, Midnight, Hour, Minute, PlusHour, MinusHour, FreezeClock, SyncClock, DaySpeed,
-            GameSpeed, SlowMo, BulletTime, BulletTimeScale, FreezeWorld,
+            GameSpeed, SlowMo, BulletTime, BulletTimeScale, FreezeWorld, RandomTime,
         ]),
         P_WEATHER => ("Météo", &[SubWeatherTypes, WeatherNatural, WeatherRandom, WeatherCycle, CycleMinutes, Rain, Snow, SnowOn, SnowOff, Lightning]),
         crate::WORLD => ("Monde et population", &[
@@ -887,7 +895,8 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
             SpoonAddVehicle, SpoonGrab, SpoonBring, SpoonClone, SpoonCollision,
         ]),
         crate::extras::MONEY => ("Argent", &[Cash1k, Cash10k, Cash100k, Cash1m]),
-        P_MISC => ("Divers", &[SubCamera, SubFilters, SubHud, SubVisuals, SubRadio, Inspect, Look, LogPosition]),
+        P_MISC => ("Divers", &[SubCamera, SubFilters, SubHud, SubVisuals, SubRadio, SubChaos, SubMacros, Inspect, Look, LogPosition, CopyModel, CopyLastVehicle, CopyLastProp, CopyPos, CopyWorn]),
+        P_CHAOS => ("Chaos et arc-en-ciel", &[ClearSpawned, IgniteNearby, ChaosMode, ChaosSeconds, ChaosEvent, ChaosVehicle, RainbowPaint, RainbowTraffic, RainbowPeds]),
         P_CAMERA => ("Caméra", &[FirstPerson, FreeCam, FreeCamSpeed, FreeCamFov, CamRoll, ShakeAmp, StopShake, NoShake, DollyAdd, DollyPlay, DollyStop, DollyClear, DollyLoop, DollySeconds, DollyStatus]),
         P_FILTERS => ("Filtres d'écran", &[Filter, FilterStrength, NightVision, ClearFx]),
         P_HUD => ("Options HUD", &[HudCoords, HudSpeed, SpeedUnit, HudClock, HudFps, HudCompass, Crosshair, CrossColour, Letterbox, LetterboxSize, TelemetryBar, AnalogClock]),
