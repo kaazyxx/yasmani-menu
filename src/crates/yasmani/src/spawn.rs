@@ -63,6 +63,17 @@ impl Game<'_> {
     /// near the player (see [`Game::objects_near`]); otherwise [`Error::ModelNotLoaded`]. (Props
     /// don't stream through model requests; loading an arbitrary prop model isn't supported yet.)
     pub fn spawn_object(&self, model: Model, at: Vec3, heading: f32) -> Result<Object<'_>> {
+        self.make_object(model, at, heading, true)
+    }
+
+    /// As [`Game::spawn_object`], without waiting for the model to be in memory: the model is
+    /// requested and the game shows the object once it has it.
+    pub fn spawn_object_streaming(&self, model: Model, at: Vec3, heading: f32) -> Result<Object<'_>> {
+        let _ = self.request_model(model);
+        self.make_object(model, at, heading, false)
+    }
+
+    fn make_object(&self, model: Model, at: Vec3, heading: f32, loaded_only: bool) -> Result<Object<'_>> {
         if !at.is_finite() || !heading.is_finite() {
             return Err(Error::InvalidArgument("position and heading must be finite"));
         }
@@ -73,7 +84,7 @@ impl Game<'_> {
         // Props aren't streamed through model requests: their data is in memory when an object of
         // the same model is in the world with its drawable (or, for the few models the model store
         // tracks, when it says so).
-        if !engine::model_loaded(info.id) && engine::object_model_in_use(model.hash()).is_none() {
+        if loaded_only && !engine::model_loaded(info.id) && engine::object_model_in_use(model.hash()).is_none() {
             return Err(Error::ModelNotLoaded);
         }
         let ptr = engine::create_object(model.hash(), at, heading);

@@ -639,7 +639,7 @@ pub fn def(o: O) -> Def {
         WaterDrive => d("Rouler sur l'eau", "Ta voiture flotte et avance sur la mer : accélère pour avancer, gauche/droite pour tourner.", t, &[]),
         Speedometer => d("Compteur de vitesse", "Un compteur en bas de l'écran quand tu conduis.", t, &[]),
         CorpseRain => d("Pluie de cadavres riches", "Des corps tombent du ciel autour de toi, avec 10 000 $ chacun : marche dessus pour les ramasser.", t, &[]),
-        BagRain => d("Pluie de sacs de billets", "Des sacs marqués d'un $ pleuvent à l'écran et ton portefeuille reste rempli au maximum.", t, &[]),
+        BagRain => d("Pluie de sacs de billets", "De vrais sacs de billets tombent autour de toi : marche dessus pour remplir ton portefeuille au maximum.", t, &[]),
         Meteors => d("Mode pluie de météores", "Des explosions tombent au hasard autour de toi.", t, &[]),
         StopFires => d("Éteindre les feux proches", "Tous les feux à 60 m.", a, &[]),
         KillPeds => d("Tuer les PNJ proches", "Dans un rayon de 50 m.", a, &[]),
@@ -1278,6 +1278,9 @@ pub fn switch(g: &Game<'_>, o: O, want: bool) -> Result<()> {
         let _ = g.store().set("spawn.inside", want);
     }
     if want {
+        if o == O::BagRain {
+            bag_rain_clean(g);
+        }
         hold(g, o, false);
         hold(g, o, true);
     } else {
@@ -1488,7 +1491,7 @@ fn hold(g: &Game<'_>, o: O, frame: bool) {
     if frame {
         match o {
             O::WaterDrive => water_drive(g),
-            O::BagRain => g.overlay_bags(),
+            O::BagRain => bags_fall(g),
             O::Speedometer => {
                 let kmh = my_vehicle(g).and_then(|v| v.entity().speed().ok()).map_or(-1.0, |ms| ms * 3.6);
                 g.overlay_speed(kmh);
@@ -3414,19 +3417,100 @@ fn corpse_rain(g: &Game<'_>) {
     });
 }
 
+/// The game's own bags of money: a duffle bag, bagged bundles and straps of notes.
+const BAG_MODELS: [u64; 3] = [0xCC8B_2EC5_037E_818D, 0x2575_6653_43C6_93A1, 0x96CB_FC24_7494_1578];
 /// The most one gift can be (the game keeps what the wallet holds).
 const BAG_CASH: u32 = 10_000_000;
+const BAG_MAX: usize = 20;
 static BAG_AT: AtomicU64 = AtomicU64::new(0);
+static BAG_STEP_AT: AtomicU64 = AtomicU64::new(0);
 
-/// While "Pluie de sacs de billets" is on: keep the wallet as full as the game allows. The bags
-/// themselves are drawn by the overlay (the game can't make the prop).
+/// A bag in the world: its object, its model, where it is and the ground it falls to.
+#[derive(Clone, Copy)]
+struct Bag {
+    object: ScriptHandle,
+    model: u64,
+    at: Vec3,
+    floor: f32,
+}
+static BAGS: Shared<Vec<Bag>> = Shared(RefCell::new(Vec::new()));
+
+fn delete_handle(g: &Game<'_>, h: ScriptHandle) {
+    if let Ok(e) = g.entity_from_handle(h) {
+        let _ = e.delete();
+    }
+}
+
+/// Every frame while "Pluie de sacs de billets" is on: drop the bags, and give the money of the
+/// ones walked over. These props can't be moved once made, so falling is done by making each one
+/// again a bit lower and removing the old one.
+fn bags_fall(g: &Game<'_>) {
+    let Ok(me) = g.player() else { return };
+    let Ok(at) = me.position() else { return };
+    let now = g.now_ms();
+    let step = now.saturating_sub(BAG_STEP_AT.load(Relaxed)) >= 70;
+    if step {
+        BAG_STEP_AT.store(now, Relaxed);
+    }
+    let mut list = BAGS.0.borrow().clone();
+    list.retain_mut(|bag| {
+        if bag.at.z > bag.floor {
+            if step {
+                let to = Vec3::new(bag.at.x, bag.at.y, (bag.at.z - 0.6).max(bag.floor));
+                if let Ok(lower) = g.spawn_object_streaming(Model::from_hash(bag.model), to, 0.0) {
+                    if let Ok(h) = lower.entity().handle() {
+                        delete_handle(g, bag.object);
+                        bag.object = h;
+                        bag.at = to;
+                    }
+                }
+            }
+            return true;
+        }
+        let near = (Vec3::new(bag.at.x, bag.at.y, at.z) - at).length() < 1.3 && (at.z - bag.at.z).abs() < 2.5;
+        if near {
+            delete_handle(g, bag.object);
+            match me.give_cash(BAG_CASH) {
+                Ok(()) => say(g, "Sac ramassé : portefeuille rempli"),
+                Err(_) => say(g, "Portefeuille plein : va déposer chez toi (F3)"),
+            }
+        }
+        !near
+    });
+    *BAGS.0.borrow_mut() = list;
+}
+
+/// A new bag every second or so, somewhere around the player.
 fn bag_rain(g: &Game<'_>) {
     let now = g.now_ms();
-    if now.saturating_sub(BAG_AT.load(Relaxed)) < 1_500 {
+    if now.saturating_sub(BAG_AT.load(Relaxed)) < 900 {
         return;
     }
     BAG_AT.store(now, Relaxed);
-    if let Ok(me) = g.player() {
-        let _ = me.give_cash(BAG_CASH);
+    let Ok(me) = g.player() else { return };
+    let Ok(at) = me.position() else { return };
+    // Ahead and to the sides, not on the player's head.
+    let side = |n: u32| if n < 5 { n as f32 - 6.0 } else { n as f32 - 3.0 };
+    let from = at + Vec3::new(side(rand(g, 10)), side(rand(g, 10)), 5.0);
+    let model = BAG_MODELS[rand(g, BAG_MODELS.len() as u32) as usize];
+    let Ok(made) = g.spawn_object_streaming(Model::from_hash(model), from, 0.0) else { return };
+    let Ok(object) = made.entity().handle() else { return };
+    let mut list = BAGS.0.borrow_mut();
+    list.push(Bag { object, model, at: from, floor: at.z - 0.95 });
+    if list.len() > BAG_MAX {
+        let old = list.remove(0);
+        delete_handle(g, old.object);
+    }
+}
+
+/// Turning it on: clear bags left hanging in the air by an earlier try.
+fn bag_rain_clean(g: &Game<'_>) {
+    let Ok(at) = g.player().and_then(|p| p.position()) else { return };
+    for o in g.objects_near(at, 150.0) {
+        let e = o.entity();
+        let stuck = e.model().is_ok_and(|m| BAG_MODELS.contains(&m.hash())) && e.position().is_ok_and(|p| p.z > at.z + 2.0);
+        if stuck {
+            let _ = e.delete();
+        }
     }
 }
