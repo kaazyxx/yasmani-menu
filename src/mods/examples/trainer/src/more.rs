@@ -3101,9 +3101,9 @@ fn all_missions(g: &Game<'_>) {
                 .filter(|&p| !RUN_VISITED.0.borrow().iter().any(|&(q, _)| (q - p).length() < 10.0))
                 .min_by(|&a, &b| (a - me).length().total_cmp(&(b - me).length()));
             let Some(target) = target else {
-                if since >= 10_000 {
+                if since >= 8_000 {
                     RUN_SINCE.store(now, Relaxed);
-                    say(g, "Aucune mission disponible sur la carte pour l'instant");
+                    unstick(g);
                 }
                 return;
             };
@@ -3116,13 +3116,54 @@ fn all_missions(g: &Game<'_>) {
         }
         1 if since >= 10_000 => {
             match g.skip_mission() {
-                Ok(true) => say(g, "Mission réussie"),
+                // Only the save says whether it worked (the overlay announces that).
+                Ok(true) => say(g, "J'essaie de valider la mission"),
                 _ => say(g, "La mission n'a pas démarré, je passe à la suivante"),
             }
             next(2);
         }
         2 if since >= 12_000 => next(0),
         _ => {}
+    }
+}
+
+static UNSTICK_STEP: AtomicU32 = AtomicU32::new(0);
+
+/// No mission marker left to go to, usually because one is running and waits for the player:
+/// try one way out after another.
+fn unstick(g: &Game<'_>) {
+    let Ok(me) = g.player() else { return };
+    match UNSTICK_STEP.fetch_add(1, Relaxed) % 4 {
+        0 => {
+            let _ = g.skip_cutscene();
+            say(g, "Déblocage : je passe la cinématique");
+        }
+        // "Go and see someone": walk to the nearest person.
+        1 => {
+            let Ok(at) = me.position() else { return };
+            let nearest = g.nearby_peds(25.0).ok().and_then(|l| {
+                l.iter()
+                    .filter(|p| p.entity() != me.entity())
+                    .filter_map(|p| p.position().ok())
+                    .min_by(|a, b| (*a - at).length().total_cmp(&(*b - at).length()))
+            });
+            if let Some(p) = nearest {
+                let _ = me.go_to(p, Gait::Walk);
+                say(g, "Déblocage : je vais voir la personne la plus proche");
+            }
+        }
+        // "Go in": a few steps forward.
+        2 => {
+            if let Ok(p) = me.ahead(5.0) {
+                let _ = me.go_to(p, Gait::Walk);
+                say(g, "Déblocage : j'avance");
+            }
+        }
+        _ => {
+            let _ = g.set_always_offer_skip_checkpoint(true);
+            let _ = g.skip_mission();
+            say(g, "Déblocage : j'essaie de passer l'étape");
+        }
     }
 }
 

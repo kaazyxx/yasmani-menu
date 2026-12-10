@@ -97,6 +97,67 @@ pub extern "system" fn yasmani_overlay_speed(kmh: f32) {
         (kmh >= 0.0 && kmh.is_finite()).then(|| (kmh, std::time::Instant::now()));
 }
 
+/// The mission name in the newest autosave under LarpCity's data folder.
+fn autosave_title(data: &std::path::Path) -> Option<String> {
+    fn walk(dir: &std::path::Path, depth: u32, in_save: bool, out: &mut Vec<(std::time::SystemTime, std::path::PathBuf)>) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for e in entries.flatten() {
+            let path = e.path();
+            let name = e.file_name().to_string_lossy().into_owned();
+            if path.is_dir() {
+                if depth < 6 && name != "temp" {
+                    walk(&path, depth + 1, in_save || name.starts_with("SARC"), out);
+                }
+            } else if in_save && name == "0" {
+                if let Ok(at) = e.metadata().and_then(|m| m.modified()) {
+                    out.push((at, path));
+                }
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(data, 0, false, &mut files);
+    files.sort_by(|a, b| b.0.cmp(&a.0));
+    files.iter().find_map(|(_, path)| title_in(&std::fs::read(path).ok()?))
+}
+
+/// The text after "(Auto) " in a save (UTF-16, ending with a zero).
+fn title_in(bytes: &[u8]) -> Option<String> {
+    let mark: Vec<u8> = "(Auto) ".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let start = bytes.windows(mark.len()).position(|w| w == mark)? + mark.len();
+    let units: Vec<u16> = bytes[start..]
+        .chunks_exact(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .take_while(|&c| c != 0)
+        .take(80)
+        .collect();
+    (!units.is_empty()).then(|| String::from_utf16_lossy(&units))
+}
+
+/// Announces the current mission, then each time the autosave moves to another one.
+fn watch_saves() {
+    let Ok(data) = std::env::var("LARP_DATA_DIR") else { return };
+    std::thread::spawn(move || {
+        let mut last: Option<String> = None;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            if !DRAWING.load(Ordering::Relaxed) {
+                continue;
+            }
+            let Some(title) = autosave_title(std::path::Path::new(&data)) else { continue };
+            if last.as_ref() == Some(&title) {
+                continue;
+            }
+            let text = match last {
+                Some(_) => format!("Mission validée ! Maintenant : {title}"),
+                None => format!("Mission actuelle : {title}"),
+            };
+            TOASTS.lock().unwrap_or_else(|e| e.into_inner()).push((text, std::time::Instant::now()));
+            last = Some(title);
+        }
+    });
+}
+
 struct Fonts {
     title: FontId,
     row: FontId,
@@ -441,6 +502,7 @@ impl Overlay {
 
 impl ImguiRenderLoop for Overlay {
     fn initialize<'a>(&'a mut self, ctx: &mut Context, _render: &'a mut dyn RenderContext) {
+        watch_saves();
         // A panic ends the game (panic = abort): say where, in a file beside the temp folder.
         std::panic::set_hook(Box::new(|info| {
             let _ = std::fs::write(std::env::temp_dir().join("yasmani_overlay.log"), format!("{info}
