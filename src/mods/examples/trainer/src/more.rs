@@ -154,7 +154,7 @@ opts! {
     Traffic, PedDensity, Parked, NoCops, NoTrains, NoBoats, Flee, SubNearby, ExplosionType, ExplosionAhead,
     AntiGravity, Meteors, StopFires, AutoMissions, AllMissions,
     // Nouveautés.
-    Gang, Panic, WaterDrive, Speedometer,
+    Gang, Panic, WaterDrive, Speedometer, CorpseRain,
     // Nearby.
     KillPeds, FreezePeds, UnfreezePeds, FreezeVehs, UnfreezeVehs, ExplodeVehs, RepairVehs, LaunchVehs, LaunchPeds,
     Riot, Surrender, ArmPeds, DisarmPeds,
@@ -638,6 +638,7 @@ pub fn def(o: O) -> Def {
         Panic => d("Bouton panique", "Plus de recherche, vie au maximum, voiture réparée et retour à la planque. Touche F3.", a, &[]),
         WaterDrive => d("Rouler sur l'eau", "Ta voiture flotte et avance sur la mer : accélère pour avancer, gauche/droite pour tourner.", t, &[]),
         Speedometer => d("Compteur de vitesse", "Un compteur en bas de l'écran quand tu conduis.", t, &[]),
+        CorpseRain => d("Pluie de cadavres riches", "Des corps tombent du ciel autour de toi, avec 10 000 $ chacun : marche dessus pour les ramasser.", t, &[]),
         Meteors => d("Mode pluie de météores", "Des explosions tombent au hasard autour de toi.", t, &[]),
         StopFires => d("Éteindre les feux proches", "Tous les feux à 60 m.", a, &[]),
         KillPeds => d("Tuer les PNJ proches", "Dans un rayon de 50 m.", a, &[]),
@@ -907,7 +908,7 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
         ]),
         crate::extras::MONEY => ("Argent", &[MoneyRain, Cash1k, Cash10k, Cash100k, Cash1m]),
         P_MISC => ("Divers", &[SubCamera, SubFilters, SubHud, SubVisuals, SubRadio, SubChaos, SubMacros, Inspect, Look, LogPosition, CopyModel, CopyLastVehicle, CopyLastProp, CopyPos, CopyWorn]),
-        P_NEW => ("Nouveautés", &[Gang, Panic, WaterDrive, Speedometer]),
+        P_NEW => ("Nouveautés", &[Gang, Panic, WaterDrive, Speedometer, CorpseRain]),
         P_CHAOS => ("Chaos et arc-en-ciel", &[ClearSpawned, IgniteNearby, ChaosMode, ChaosSeconds, ChaosEvent, ChaosVehicle, RainbowPaint, RainbowTraffic, RainbowPeds]),
         P_CAMERA => ("Caméra", &[FirstPerson, FreeCam, FreeCamSpeed, FreeCamFov, CamRoll, ShakeAmp, StopShake, NoShake, DollyAdd, DollyPlay, DollyStop, DollyClear, DollyLoop, DollySeconds, DollyStatus]),
         P_FILTERS => ("Filtres d'écran", &[Filter, FilterStrength, NightVision, ClearFx]),
@@ -1464,7 +1465,7 @@ fn release(g: &Game<'_>, o: O) {
         O::AllMissions => all_missions_stop(),
         O::Gang => gang_stop(g),
         O::Speedometer => g.overlay_speed(-1.0),
-        O::WaterDrive => {}
+        O::WaterDrive | O::CorpseRain => {}
         _ => crate::plus::release(g, o),
     }
 }
@@ -1751,6 +1752,7 @@ fn hold(g: &Game<'_>, o: O, frame: bool) {
         O::AutoMissions => auto_missions(g),
         O::AllMissions => all_missions(g),
         O::Gang => gang(g),
+        O::CorpseRain => corpse_rain(g),
         O::Meteors => {
             let now = g.now_ms();
             if now.saturating_sub(EVENT_AT.load(Relaxed)) >= 1500 {
@@ -3342,4 +3344,68 @@ fn water_drive(g: &Game<'_>) {
     }
     let lift = ((water + 0.7 - pos.z) * 5.0).clamp(-3.0, 6.0);
     let _ = e.set_velocity(flat * speed + Vec3::new(0.0, 0.0, lift));
+}
+
+/// How much each fallen body carries, and how many are kept (older ones are removed).
+const CORPSE_CASH: u32 = 10_000;
+const CORPSE_MAX: usize = 12;
+static CORPSE_AT: AtomicU64 = AtomicU64::new(0);
+static CORPSES: Shared<Vec<ScriptHandle>> = Shared(RefCell::new(Vec::new()));
+
+/// Walking over a fallen body takes its money (and clears the body).
+fn loot_corpses(g: &Game<'_>) {
+    let Ok(me) = g.player() else { return };
+    let Ok(at) = me.position() else { return };
+    let found = CORPSES.0.borrow().iter().copied().find(|&h| {
+        g.ped_from_handle(h).and_then(|p| p.position().ok()).is_some_and(|x| (x - at).length() < 1.6)
+    });
+    let Some(body) = found else { return };
+    CORPSES.0.borrow_mut().retain(|&h| h != body);
+    if let Ok(e) = g.entity_from_handle(body) {
+        let _ = e.delete();
+    }
+    if me.give_cash(CORPSE_CASH).is_ok() {
+        say(g, &format!("+{CORPSE_CASH} $ ramassés"));
+    }
+}
+
+/// While "Pluie de cadavres riches" is on: every second or so, a body with money on it falls
+/// somewhere around the player.
+fn corpse_rain(g: &Game<'_>) {
+    loot_corpses(g);
+    let now = g.now_ms();
+    if now.saturating_sub(CORPSE_AT.load(Relaxed)) < 1_200 {
+        return;
+    }
+    CORPSE_AT.store(now, Relaxed);
+    let Ok(me) = g.player() else { return };
+    let Ok(at) = me.position() else { return };
+    // The model of someone around is already in memory.
+    let nearby = g.nearby_peds(80.0).ok().and_then(|l| l.iter().find(|p| p.entity() != me.entity()).and_then(|p| p.model().ok()));
+    let model = nearby.unwrap_or_else(|| {
+        let humans: Vec<_> = PED_NAMES.iter().filter(|(n, _)| !n.starts_with("a_c_")).collect();
+        Model::from_hash(humans[rand(g, humans.len() as u32) as usize].1)
+    });
+    let offset = Vec3::new(rand(g, 13) as f32 - 6.0, rand(g, 13) as f32 - 6.0, 9.0);
+    g.after(0, move |g| {
+        let ped = g.spawn_ped(model, at + offset, 0.0)?;
+        let body = ped.entity().handle()?;
+        // Dressed, paid and dropped a moment later, once the game has set it up.
+        g.after(300, move |g| {
+            let Some(p) = g.ped_from_handle(body) else { return Ok(()) };
+            crate::raw::apply_outfit(g, body, 0, false);
+            let _ = p.give_cash(CORPSE_CASH);
+            let _ = p.kill();
+            Ok(())
+        });
+        let mut list = CORPSES.0.borrow_mut();
+        list.push(body);
+        if list.len() > CORPSE_MAX {
+            let old = list.remove(0);
+            if let Ok(e) = g.entity_from_handle(old) {
+                let _ = e.delete();
+            }
+        }
+        Ok(())
+    });
 }
