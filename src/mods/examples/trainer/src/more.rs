@@ -154,7 +154,7 @@ opts! {
     Traffic, PedDensity, Parked, NoCops, NoTrains, NoBoats, Flee, SubNearby, ExplosionType, ExplosionAhead,
     AntiGravity, Meteors, StopFires, AutoMissions, AllMissions,
     // Nouveautés.
-    Gang, Panic, WaterDrive, Speedometer, CorpseRain, BagRain, BigWallet,
+    Gang, Panic, WaterDrive, Speedometer, CorpseRain, BagRain, BigWallet, SkipStep,
     // Nearby.
     KillPeds, FreezePeds, UnfreezePeds, FreezeVehs, UnfreezeVehs, ExplodeVehs, RepairVehs, LaunchVehs, LaunchPeds,
     Riot, Surrender, ArmPeds, DisarmPeds,
@@ -641,6 +641,7 @@ pub fn def(o: O) -> Def {
         CorpseRain => d("Pluie de cadavres riches", "Des corps tombent du ciel autour de toi, avec 10 000 $ chacun : marche dessus pour les ramasser.", t, &[]),
         BagRain => d("Pluie de sacs de billets", "De vrais sacs de billets tombent autour de toi : marche dessus pour remplir ton portefeuille au maximum.", t, &[]),
         BigWallet => d("Portefeuille illimité", "Tu peux garder jusqu'à 999 999 999 $ sur toi au lieu de 20 000 $.", t, &[]),
+        SkipStep => d("Passer l'étape de la mission", "Touche F2. Ton perso meurt exprès : sur l'écran d'échec, choisis « Passer le checkpoint ».", a, &[]),
         Meteors => d("Mode pluie de météores", "Des explosions tombent au hasard autour de toi.", t, &[]),
         StopFires => d("Éteindre les feux proches", "Tous les feux à 60 m.", a, &[]),
         KillPeds => d("Tuer les PNJ proches", "Dans un rayon de 50 m.", a, &[]),
@@ -910,7 +911,7 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
         ]),
         crate::extras::MONEY => ("Argent", &[BigWallet, MoneyRain, Cash1k, Cash10k, Cash100k, Cash1m]),
         P_MISC => ("Divers", &[SubCamera, SubFilters, SubHud, SubVisuals, SubRadio, SubChaos, SubMacros, Inspect, Look, LogPosition, CopyModel, CopyLastVehicle, CopyLastProp, CopyPos, CopyWorn]),
-        P_NEW => ("Nouveautés", &[Gang, Panic, WaterDrive, Speedometer, BigWallet, CorpseRain, BagRain]),
+        P_NEW => ("Nouveautés", &[SkipStep, Gang, Panic, WaterDrive, Speedometer, BigWallet, CorpseRain, BagRain]),
         P_CHAOS => ("Chaos et arc-en-ciel", &[ClearSpawned, IgniteNearby, ChaosMode, ChaosSeconds, ChaosEvent, ChaosVehicle, RainbowPaint, RainbowTraffic, RainbowPeds]),
         P_CAMERA => ("Caméra", &[FirstPerson, FreeCam, FreeCamSpeed, FreeCamFov, CamRoll, ShakeAmp, StopShake, NoShake, DollyAdd, DollyPlay, DollyStop, DollyClear, DollyLoop, DollySeconds, DollyStatus]),
         P_FILTERS => ("Filtres d'écran", &[Filter, FilterStrength, NightVision, ClearFx]),
@@ -2570,6 +2571,7 @@ pub fn act(g: &Game<'_>, o: O) -> Result<()> {
             say(g, label(o).as_str());
         }
         O::Panic => panic_button(g)?,
+        O::SkipStep => skip_step(g)?,
         O::Cash1k | O::Cash10k | O::Cash100k | O::Cash1m => {
             let amount = match o {
                 O::Cash1k => 1_000,
@@ -3521,4 +3523,24 @@ fn bag_rain_clean(g: &Game<'_>) {
             let _ = e.delete();
         }
     }
+}
+
+/// "Pass this step": the game offers to skip a checkpoint on the mission-failed screen (the
+/// patch makes it offer it at once, not only after several tries), so fail on purpose.
+fn skip_step(g: &Game<'_>) -> Result<()> {
+    if !g.set_always_offer_skip_checkpoint(true)? {
+        say(g, "Aucune mission en cours : rien à passer");
+        return Ok(());
+    }
+    // Restarting the checkpoint reloads the mission's script: keep the offer on for a while.
+    let until = g.now_ms() + 60_000;
+    g.every(1_000, move |g| {
+        let _ = g.set_always_offer_skip_checkpoint(true);
+        Ok(if g.now_ms() < until { Flow::Continue } else { Flow::Stop })
+    });
+    let me = g.player()?;
+    let _ = me.set_invincible(false);
+    me.kill()?;
+    say(g, "Sur l'écran d'échec, choisis « Passer le checkpoint »");
+    Ok(())
 }

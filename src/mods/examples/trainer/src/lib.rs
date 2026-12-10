@@ -201,6 +201,7 @@ fn register(m: &mut Mod) {
     });
 
     m.action("panic", Key::F3, |g| more::act(g, more::O::Panic));
+    m.action("skip_step", Key::F2, |g| more::act(g, more::O::SkipStep));
     m.action("clear_wanted", Key::F7, |g| g.player()?.clear_wanted_level());
 
     m.action("invincible", Key::F9, |g| {
