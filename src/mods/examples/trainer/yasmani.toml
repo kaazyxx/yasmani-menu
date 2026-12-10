@@ -13,7 +13,7 @@ menu = "F4"
 spawn_vehicle = "F5"
 # Panic button: no wanted level, full health, car repaired, back to the safehouse.
 panic = "F3"
-# Pass the current mission step (fail on purpose, then "Skip Checkpoint").
+# Pass the current mission stage (the pause menu's own command).
 skip_step = "F2"
 give_weapons = "F6"
 clear_wanted = "F7"

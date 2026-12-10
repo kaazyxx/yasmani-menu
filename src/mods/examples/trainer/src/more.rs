@@ -641,7 +641,7 @@ pub fn def(o: O) -> Def {
         CorpseRain => d("Pluie de cadavres riches", "Des corps tombent du ciel autour de toi, avec 10 000 $ chacun : marche dessus pour les ramasser.", t, &[]),
         BagRain => d("Pluie de sacs de billets", "De vrais sacs de billets tombent autour de toi : marche dessus pour remplir ton portefeuille au maximum.", t, &[]),
         BigWallet => d("Portefeuille illimité", "Tu peux garder jusqu'à 999 999 999 $ sur toi au lieu de 20 000 $.", t, &[]),
-        SkipStep => d("Passer l'étape de la mission", "Touche F2. Ton perso meurt exprès : sur l'écran d'échec, choisis « Passer le checkpoint ».", a, &[]),
+        SkipStep => d("Passer l'étape de la mission", "Touche F2. Passe directement l'étape de la mission en cours.", a, &[]),
         Meteors => d("Mode pluie de météores", "Des explosions tombent au hasard autour de toi.", t, &[]),
         StopFires => d("Éteindre les feux proches", "Tous les feux à 60 m.", a, &[]),
         KillPeds => d("Tuer les PNJ proches", "Dans un rayon de 50 m.", a, &[]),
@@ -3178,9 +3178,8 @@ fn unstick(g: &Game<'_>) {
             }
         }
         _ => {
-            let _ = g.set_always_offer_skip_checkpoint(true);
-            let _ = g.skip_mission();
-            say(g, "Déblocage : j'essaie de passer l'étape");
+            let _ = g.skip_mission_stage();
+            say(g, "Déblocage : je passe l'étape");
         }
     }
 }
@@ -3525,22 +3524,12 @@ fn bag_rain_clean(g: &Game<'_>) {
     }
 }
 
-/// "Pass this step": the game offers to skip a checkpoint on the mission-failed screen (the
-/// patch makes it offer it at once, not only after several tries), so fail on purpose.
+/// "Pass this step": the pause menu's own command.
 fn skip_step(g: &Game<'_>) -> Result<()> {
-    if !g.set_always_offer_skip_checkpoint(true)? {
-        say(g, "Aucune mission en cours : rien à passer");
-        return Ok(());
+    if g.skip_mission_stage()? {
+        say(g, "Étape passée (si une mission est en cours)");
+    } else {
+        say(g, "Le jeu n'a pas voulu : lance d'abord la mission");
     }
-    // Restarting the checkpoint reloads the mission's script: keep the offer on for a while.
-    let until = g.now_ms() + 60_000;
-    g.every(1_000, move |g| {
-        let _ = g.set_always_offer_skip_checkpoint(true);
-        Ok(if g.now_ms() < until { Flow::Continue } else { Flow::Stop })
-    });
-    let me = g.player()?;
-    let _ = me.set_invincible(false);
-    me.kill()?;
-    say(g, "Sur l'écran d'échec, choisis « Passer le checkpoint »");
     Ok(())
 }

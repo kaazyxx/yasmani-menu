@@ -1962,6 +1962,40 @@ pub fn item_carry_limit(hash: u32) -> Option<*mut u32> {
     }
 }
 
+/// Sends one of the pause menu's mission commands (0 skip stage, 1 restart stage, 2 restart
+/// mission, 3 quit mission) through the game's UI script event dispatcher, as choosing it in the
+/// menu would. `None` if this build's dispatcher isn't the expected one; `Some(false)` if it
+/// refused the event. Addresses and values from chiev-vi `vi_menyoo.h` (GPL-3.0), build 0x6AF783D4.
+pub fn mission_ui_action(action: u32) -> Option<bool> {
+    const DISPATCH: u32 = 0x01B9_6760;
+    const PROLOGUE: [u8; 24] = [
+        0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x81, 0xEC, 0x78, 0x01, 0x00, 0x00,
+        0xC5, 0x78, 0x29, 0x84, 0x24,
+    ];
+    const UI_EVENT_MANAGER: u32 = 0x074F_C240;
+    const PAUSE_CHANNEL: u32 = 0x01C4_6AD2;
+    const ITEM_SELECTED: u32 = 0xB841_988C;
+    const ITEMS: [u32; 4] = [0xB0D1_F534, 0x1BA4_EF77, 0x6860_63B4, 0xC973_8CD6];
+    #[repr(C, align(16))]
+    struct Payload([u32; 6]);
+    let item = *ITEMS.get(action as usize)?;
+    // SAFETY: the code at DISPATCH is compared byte for byte before it is called, and the manager
+    // pointer is checked.
+    unsafe {
+        let code = game_addr(DISPATCH);
+        if rd::<[u8; 24]>(code) != PROLOGUE {
+            return None;
+        }
+        let manager = rd::<usize>(game_addr(UI_EVENT_MANAGER));
+        if !plausible(manager) {
+            return None;
+        }
+        let dispatch: extern "system" fn(usize, u32, *const Payload) -> u8 = core::mem::transmute(code);
+        let payload = Payload([ITEM_SELECTED, 0, item, 0, 0, 0]);
+        Some(dispatch(manager, PAUSE_CHANNEL, &payload) != 0)
+    }
+}
+
 pub fn item_def(hash: u32) -> Option<(u32, u32)> {
     // SAFETY: the registry global is pinned by a verified read site; the record is the game's.
     unsafe {

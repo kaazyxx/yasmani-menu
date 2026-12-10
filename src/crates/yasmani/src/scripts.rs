@@ -120,6 +120,13 @@ impl Game<'_> {
         }
     }
 
+    /// The pause menu's own "skip this mission stage". `Ok(true)` when the game took the command
+    /// (it acts only while a mission is running).
+    pub fn skip_mission_stage(&self) -> crate::Result<bool> {
+        yasmani_rt::engine::mission_ui_action(0)
+            .ok_or(crate::Error::Unsupported("the mission commands aren't where this build keeps them"))
+    }
+
     /// Passes and skips the currently active story mission by triggering the mission controller's
     /// own pass & cleanup handler on its next tick, then restores the controller bytecode. Returns
     /// `Ok(true)` when a mission controller was loaded and armed, `Ok(false)` when no mission is
