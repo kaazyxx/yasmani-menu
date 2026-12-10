@@ -152,7 +152,7 @@ opts! {
     SnowOff,
     // World (appended to the World page).
     Traffic, PedDensity, Parked, NoCops, NoTrains, NoBoats, Flee, SubNearby, ExplosionType, ExplosionAhead,
-    AntiGravity, Meteors, StopFires,
+    AntiGravity, Meteors, StopFires, AutoMissions,
     // Nearby.
     KillPeds, FreezePeds, UnfreezePeds, FreezeVehs, UnfreezeVehs, ExplodeVehs, RepairVehs, LaunchVehs, LaunchPeds,
     Riot, Surrender, ArmPeds, DisarmPeds,
@@ -630,6 +630,7 @@ pub fn def(o: O) -> Def {
         ExplosionType => d("Type d'explosion", "Pour « Déclencher une explosion devant ».", K::Val(names(0, EXPLOSION_NAMES)), &[]),
         ExplosionAhead => d("Déclencher une explosion devant", "12 m devant toi.", a, &[]),
         AntiGravity => d("Trafic anti-gravité", "Les véhicules autour flottent.", t, &[SET_VEHICLE_GRAVITY]),
+        AutoMissions => d("Passer les cinématiques automatiquement", "Chaque cinématique est passée dès qu'elle commence. Pour une mission : Passer la mission.", t, &[]),
         Meteors => d("Mode pluie de météores", "Des explosions tombent au hasard autour de toi.", t, &[]),
         StopFires => d("Éteindre les feux proches", "Tous les feux à 60 m.", a, &[]),
         KillPeds => d("Tuer les PNJ proches", "Dans un rayon de 50 m.", a, &[]),
@@ -877,7 +878,7 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
         P_WEATHER => ("Météo", &[SubWeatherTypes, WeatherNatural, WeatherRandom, WeatherCycle, CycleMinutes, Rain, Snow, SnowOn, SnowOff, Lightning]),
         crate::WORLD => ("Monde et population", &[
             Traffic, PedDensity, Parked, NoCops, NoTrains, NoBoats, Flee, SubNearby, ExplosionType, ExplosionAhead, AntiGravity,
-            Meteors, StopFires, SubWater, SubGravity,
+            AutoMissions, Meteors, StopFires, SubWater, SubGravity,
         ]),
         P_WATER => ("Eau et niveau de la mer", &[SeaLevel, WaveStrength, FloodAnkle, FloodStreet, FloodRoof, FloodAtlantis, DrainOcean, SeaReset]),
         P_GRAVITY => ("Gravité du monde", &[WorldGravity, GravZero, GravMoon, GravLow, GravEarth, GravHeavy, GravGlue, MoonBurst, PlayerLowGravity, VehGravity, VehGravityReset]),
@@ -1449,7 +1450,7 @@ fn release(g: &Game<'_>, o: O) {
         }
         O::Burnout | O::KeepHealth | O::SuperJump | O::ForceField | O::FocusInfinite | O::AutoWalk | O::AutoRepair
         | O::HornBoost | O::CarJump | O::KeepAmmoFull | O::PerfectAim | O::AutoTpWaypoint | O::SyncClock | O::WeatherCycle
-        | O::Flee | O::Meteors | O::Riot | O::NoShake | O::SpawnInside | O::SpawnInvincible | O::DeletePrevious | O::SubSaved => {}
+        | O::Flee | O::AutoMissions | O::Meteors | O::Riot | O::NoShake | O::SpawnInside | O::SpawnInvincible | O::DeletePrevious | O::SubSaved => {}
         O::MoneyRain => money_rain_stop(g),
         _ => crate::plus::release(g, o),
     }
@@ -1729,6 +1730,7 @@ fn hold(g: &Game<'_>, o: O, frame: bool) {
             }
         }
         O::MoneyRain => money_rain(g),
+        O::AutoMissions => auto_missions(g),
         O::Meteors => {
             let now = g.now_ms();
             if now.saturating_sub(EVENT_AT.load(Relaxed)) >= 1500 {
@@ -2990,5 +2992,20 @@ fn money_rain_stop(g: &Game<'_>) {
     }
     for &(pack, _) in CASH_EFFECTS {
         g.release_asset(Asset::particle_asset(pack));
+    }
+}
+
+static CUTSCENE_AT: AtomicU64 = AtomicU64::new(0);
+
+/// While "Passer les cinématiques automatiquement" is on: a running cutscene is skipped.
+/// (Missions are not passed by themselves: the game gives no sure way to know one is running,
+/// and the skip answers "done" in free roam too.)
+fn auto_missions(g: &Game<'_>) {
+    let now = g.now_ms();
+    if now.saturating_sub(CUTSCENE_AT.load(Relaxed)) >= 1500 {
+        CUTSCENE_AT.store(now, Relaxed);
+        if matches!(g.skip_cutscene(), Ok(true)) {
+            say(g, "Cinématique passée");
+        }
     }
 }
