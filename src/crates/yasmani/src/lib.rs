@@ -63,7 +63,7 @@ pub mod ped_state;
 mod player_ped;
 pub mod query;
 pub mod profile;
-mod particles;
+pub mod particles;
 mod prompt;
 mod registry;
 mod runtime;

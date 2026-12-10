@@ -24,8 +24,9 @@ use core::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering::
 use yasmani::commands::Args;
 use yasmani::controls::{self, Control};
 use yasmani::menu::{Event, Menu, Page, Row};
+use yasmani::particles::{EffectOptions, LoopedEffect, ParticleEffect};
 use yasmani::{
-    DamageType, Error, Flow, Formation, Game, Gait, Key, Model, Relationship, RelationshipGroup, Result, ScriptHandle, Seat, Vec3,
+    Asset, DamageType, Error, Flow, Formation, Game, Gait, Key, Model, Relationship, RelationshipGroup, Result, ScriptHandle, Seat, Vec3,
     Weapon,
 };
 
@@ -159,7 +160,7 @@ opts! {
     Bodyguard, Hitman, Recruit, CloneDefender, CloneAttacker, DismissDefenders, DismissAttackers,
     DefendersInvincible, OrderFollow, OrderAttack, OrderHold, OrderHandsUp, SubPedList, SpawnRole, RandomPed,
     // Money (appended to the Money page).
-    Cash1k, Cash10k, Cash100k, Cash1m,
+    Cash1k, Cash10k, Cash100k, Cash1m, MoneyRain,
     // Misc.
     SubCamera, SubFilters, SubHud, SubRadio, Inspect, Look, LogPosition,
     FreeCam, FreeCamSpeed, FreeCamFov, ShakeAmp, StopShake, NoShake,
@@ -663,6 +664,7 @@ pub fn def(o: O) -> Def {
         Cash10k => d("Ajouter 10 000 $", "", a, &[]),
         Cash100k => d("Ajouter 100 000 $", "", a, &[]),
         Cash1m => d("Ajouter 1 000 000 $", "", a, &[]),
+        MoneyRain => d("Pluie d'argent", "Ton portefeuille reçoit 1 000 $ chaque seconde. Les billets visibles dépendent du jeu.", t, &[]),
         SubCamera => d("Première personne et caméra", "Vue 1re personne, caméra libre, secousses.", K::Sub(P_CAMERA), &[]),
         SubFilters => d("Filtres d'écran", "Néon, noir et blanc, vision nocturne...", K::Sub(P_FILTERS), &[]),
         SubHud => d("Options HUD", "Coordonnées, compteur de vitesse, horloge, FPS, boussole.", K::Sub(P_HUD), &[]),
@@ -894,7 +896,7 @@ pub fn page_opts(id: u32) -> Option<(&'static str, &'static [O])> {
             PresetRoof, PresetBumper, AttachReset, DetachSelected, DetachAll, SelectedScale, SelectedScale2, SubMaps,
             SpoonAddVehicle, SpoonGrab, SpoonBring, SpoonClone, SpoonCollision,
         ]),
-        crate::extras::MONEY => ("Argent", &[Cash1k, Cash10k, Cash100k, Cash1m]),
+        crate::extras::MONEY => ("Argent", &[MoneyRain, Cash1k, Cash10k, Cash100k, Cash1m]),
         P_MISC => ("Divers", &[SubCamera, SubFilters, SubHud, SubVisuals, SubRadio, SubChaos, SubMacros, Inspect, Look, LogPosition, CopyModel, CopyLastVehicle, CopyLastProp, CopyPos, CopyWorn]),
         P_CHAOS => ("Chaos et arc-en-ciel", &[ClearSpawned, IgniteNearby, ChaosMode, ChaosSeconds, ChaosEvent, ChaosVehicle, RainbowPaint, RainbowTraffic, RainbowPeds]),
         P_CAMERA => ("Caméra", &[FirstPerson, FreeCam, FreeCamSpeed, FreeCamFov, CamRoll, ShakeAmp, StopShake, NoShake, DollyAdd, DollyPlay, DollyStop, DollyClear, DollyLoop, DollySeconds, DollyStatus]),
@@ -1448,6 +1450,7 @@ fn release(g: &Game<'_>, o: O) {
         O::Burnout | O::KeepHealth | O::SuperJump | O::ForceField | O::FocusInfinite | O::AutoWalk | O::AutoRepair
         | O::HornBoost | O::CarJump | O::KeepAmmoFull | O::PerfectAim | O::AutoTpWaypoint | O::SyncClock | O::WeatherCycle
         | O::Flee | O::Meteors | O::Riot | O::NoShake | O::SpawnInside | O::SpawnInvincible | O::DeletePrevious | O::SubSaved => {}
+        O::MoneyRain => money_rain_stop(g),
         _ => crate::plus::release(g, o),
     }
 }
@@ -1725,6 +1728,7 @@ fn hold(g: &Game<'_>, o: O, frame: bool) {
                 }
             }
         }
+        O::MoneyRain => money_rain(g),
         O::Meteors => {
             let now = g.now_ms();
             if now.saturating_sub(EVENT_AT.load(Relaxed)) >= 1500 {
@@ -2905,5 +2909,86 @@ pub fn on_unload(g: &Game<'_>) {
     reset_all(g);
     if let Some(id) = SQUAD.0.borrow_mut().take() {
         g.cancel(id);
+    }
+}
+
+/// Cash effects of the game, as (effect pack, effect) pairs to try: names from scripthook-vi's
+/// script hashes. The first pair whose effect is in memory once its pack loaded is used.
+const CASH_EFFECTS: &[(&str, &str)] = &[
+    ("scr_ws_sv", "scr_ws_sv_flying_cash_flying"),
+    ("scr_ws_sv_flying_cash_flying", "scr_ws_sv_flying_cash_flying"),
+    ("scr_arc_bb", "scr_arc_bb_crate_dst_cash"),
+    ("scr_arc_bb_crate", "scr_arc_bb_crate_dst_cash"),
+    ("scr_arc", "scr_arc_bb_crate_dst_cash"),
+    ("scr_arc_bb_crate_dst_cash", "scr_arc_bb_crate_dst_cash"),
+    ("scr_ws_sv", "scr_ws_sv_flying_cash"),
+];
+/// How many cash clouds run at once; the oldest is removed first.
+const CASH_CLOUDS: usize = 10;
+static CASH_AT: AtomicU64 = AtomicU64::new(0);
+static CASH_LOGGED: AtomicU64 = AtomicU64::new(0);
+static CASH_PAID_AT: AtomicU64 = AtomicU64::new(0);
+static CASH_RUNNING: Shared<Vec<LoopedEffect>> = Shared(RefCell::new(Vec::new()));
+
+/// While "Pluie d'argent" is on: a new cloud of notes above the player every 350 ms, and
+/// 1 000 $ in the wallet every second.
+fn money_rain(g: &Game<'_>) {
+    let now = g.now_ms();
+    if now.saturating_sub(CASH_PAID_AT.load(Relaxed)) >= 1000 {
+        CASH_PAID_AT.store(now, Relaxed);
+        if let Ok(me) = g.player() {
+            let _ = me.give_cash(1000);
+        }
+    }
+    if now.saturating_sub(CASH_AT.load(Relaxed)) < 350 {
+        return;
+    }
+    CASH_AT.store(now, Relaxed);
+    let mut found = None;
+    for &(pack, name) in CASH_EFFECTS {
+        let _ = g.request_asset(Asset::particle_asset(pack));
+        let effect = ParticleEffect::from_name(name);
+        if g.is_particle_effect_loaded(effect) {
+            found = Some((pack, name, effect));
+            break;
+        }
+    }
+    // Said every few seconds in the log, to tell which pair works.
+    if now.saturating_sub(CASH_LOGGED.load(Relaxed)) >= 5000 {
+        CASH_LOGGED.store(now, Relaxed);
+        let listed = g.particle_effects().len();
+        match found {
+            Some((pack, name, _)) => yasmani::log!("money rain: using {pack} / {name} ({listed} effects listed)"),
+            None => yasmani::log!("money rain: no cash effect in memory ({listed} effects listed)"),
+        }
+    }
+    let Some((_, _, effect)) = found else { return };
+    let Ok(p) = here(g) else { return };
+    let dx = rand(g, 80) as f32 / 10.0 - 4.0;
+    let dy = rand(g, 80) as f32 / 10.0 - 4.0;
+    let dz = 2.5 + rand(g, 20) as f32 / 10.0;
+    let at = p + Vec3::new(dx, dy, dz);
+    let options = EffectOptions { scale: 2.0, ..EffectOptions::default() };
+    match g.start_looped_effect(effect, at, options) {
+        Ok(handle) => {
+            let mut running = CASH_RUNNING.0.borrow_mut();
+            running.push(handle);
+            while running.len() > CASH_CLOUDS {
+                let old = running.remove(0);
+                g.remove_looped_effect(old);
+            }
+        }
+        Err(_) => {
+            let _ = g.play_particle_effect(effect, at, options);
+        }
+    }
+}
+
+fn money_rain_stop(g: &Game<'_>) {
+    for handle in CASH_RUNNING.0.borrow_mut().drain(..) {
+        g.remove_looped_effect(handle);
+    }
+    for &(pack, _) in CASH_EFFECTS {
+        g.release_asset(Asset::particle_asset(pack));
     }
 }
